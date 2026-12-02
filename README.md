@@ -2,6 +2,7 @@
 
 
 [![hexlet-check](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/actions)
+[![CI](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/actions/workflows/ci.yml/badge.svg)](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/actions/workflows/ci.yml)
 
 Разработайте совместно с ИИ сервис для бронирования календаря
 
@@ -14,18 +15,33 @@
 - SQLAlchemy 2 (async) + asyncpg, Alembic
 - PostgreSQL 17
 - pytest (async), httpx, ruff
+- mise — версии инструментов, задачи, git-хуки и фоновые процессы
 
 ## Установка
+
+Проект собран под [mise](https://mise.jdx.dev): он ставит нужную версию Python,
+задаёт `.venv`, команды проекта и git-хук.
 
 ```bash
 git clone https://github.com/PavelKolotievskiy/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
 
+mise install                           # Python 3.13 из mise.toml и .venv
+mise run setup                         # зависимости проекта и dev-инструменты
+mise run hooks                         # включить git-хук hooks/pre-commit
+
+cp .env.example .env                   # при необходимости поправьте DATABASE_URL и TIMEZONE
+mise run dev                           # сервер на http://127.0.0.1:8000
+```
+
+Если mise не используется, те же шаги через `make` (нужны `make` и Python 3.12+):
+
+```bash
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\Activate.ps1
 make setup                           # pip install -e ".[dev]"
 
-cp .env.example .env                 # при необходимости поправьте DATABASE_URL и TIMEZONE
+cp .env.example .env
 make db                              # PostgreSQL в docker compose
 make migrate                         # alembic upgrade head
 ```
@@ -40,17 +56,55 @@ alembic upgrade head
 
 ## Использование
 
-<!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
-
 ```bash
-make dev          # uvicorn app.main:app --reload --port 8000
+mise run dev            # сервер с автоперезагрузкой на http://127.0.0.1:8000
 ```
 
-Откройте http://localhost:8000 — страница с описанием и кнопкой «Записаться».
+Откройте http://127.0.0.1:8000 — страница с описанием и кнопкой «Записаться».
 
 ```bash
-make test         # pytest
-make lint         # ruff check + ruff format --check
+mise run watch          # фоновый процесс: проверки перезапускаются при изменении кода
+mise run start          # миграции + запуск сервера, как это делает деплой
+```
+
+## Проверки
+
+Все проверки собраны в одну команду — её же запускает git-хук перед коммитом и
+GitHub Actions на каждый push:
+
+```bash
+mise run check          # ruff + pytest + миграции Alembic
+```
+
+| Команда | Что делает |
+| --- | --- |
+| `mise run check` | все проверки: линтер, тесты, миграции |
+| `mise run lint` | `ruff check .` и `ruff format --check .` |
+| `mise run format` | форматирует код и применяет автоисправления ruff |
+| `mise run test` | pytest; без `TEST_DATABASE_URL` идёт на SQLite-файле |
+| `mise run migrations` | `alembic upgrade head` и откат на отдельной базе |
+| `mise run migrate` | применить миграции к базе из `DATABASE_URL` |
+| `mise run hooks` | включает git-хуки из каталога `hooks/` |
+| `mise run setup` | ставит зависимости в `.venv` |
+
+Хук `hooks/pre-commit` вызывает `mise run check`, поэтому коммит с красным линтером
+или падающим тестом не проходит. Включить его после clone: `mise run hooks`.
+
+CI (`.github/workflows/ci.yml`) на каждый push делает две вещи:
+
+- `mise run check` на Ubuntu, как и локально;
+- тесты и миграции на настоящем PostgreSQL — так проверяется схема из миграций
+  и ограничение `EXCLUDE`, которое существует только на PostgreSQL.
+
+То же локально, если есть Docker:
+
+```bash
+docker compose up -d db
+docker compose exec db createdb -U postgres call_calendar_test
+export DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/call_calendar_test
+export TEST_DATABASE_URL=$DATABASE_URL
+alembic upgrade head
+mise run test
 ```
 
 Базовый сценарий: владелец публикует доступное время для встреч, а другой пользователь выбирает свободный слот и записывается на звонок.
@@ -114,6 +168,10 @@ app/
 └── static/css/
 alembic/versions/      # миграции
 tests/                 # тесты логики, сервиса и сквозной сценарий
+mise.toml              # версия Python, .venv и задачи проекта
+hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
+.github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета
+Makefile               # те же команды без mise
 ```
 
 ## Что настроено по умолчанию

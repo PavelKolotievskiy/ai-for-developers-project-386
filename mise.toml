@@ -1,0 +1,67 @@
+# mise: версии инструментов, задачи, хуки и фоновые процессы проекта.
+#
+# Одна команда для всех проверок: `mise run check`
+# Её же вызывают git-хук перед коммитом и GitHub Actions на каждый push.
+# Документация: https://mise.jdx.dev
+
+[tools]
+# Одна и та же версия Python локально и в CI
+python = "3.13"
+# нужна задаче `mise run watch`
+watchexec = "latest"
+
+[env]
+# mise создаёт .venv на выбранном Python и активирует его для задач
+_.python.venv = { path = ".venv", create = true }
+
+[tasks.setup]
+description = "Установить зависимости проекта и dev-инструменты в .venv"
+run = "python -m pip install -e '.[dev]'"
+
+[tasks.hooks]
+description = "Включить git-хуки из каталога hooks/ (однократно после clone)"
+run = "git config core.hooksPath hooks"
+
+[tasks.lint]
+description = "Проверить код ruff и состояние форматирования"
+run = "ruff check . && ruff format --check ."
+
+[tasks.format]
+description = "Отформатировать код и применить автоисправления ruff"
+run = "ruff format . && ruff check --fix ."
+
+[tasks.test]
+description = "Тесты; без TEST_DATABASE_URL идут на SQLite, PostgreSQL не нужен"
+wait_for = ["lint"]
+run = "pytest"
+
+[tasks.migrate]
+description = "Применить миграции к базе из DATABASE_URL"
+run = "alembic upgrade head"
+
+[tasks.migrate-rollback]
+description = "Откатить миграции до пустой схемы (использует CI на PostgreSQL)"
+run = "alembic downgrade base"
+
+[tasks.migrations]
+description = "Проверить миграции Alembic: поднятие и откат на отдельной базе"
+wait_for = ["test"]
+env = { DATABASE_URL = "sqlite+aiosqlite:///migrate-check.db", AUTO_MIGRATE = "false" }
+run = "alembic upgrade head && alembic downgrade base && python -c \"import pathlib; pathlib.Path('migrate-check.db').unlink(missing_ok=True)\""
+
+[tasks.check]
+description = "Все проверки: линтер, тесты, миграции"
+depends = ["lint", "test", "migrations"]
+
+[tasks.dev]
+description = "Dev-сервер с автоперезагрузкой (HOST/PORT берутся из окружения)"
+run = "python -c \"import os, uvicorn; uvicorn.run('app.main:app', host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', 8000)), reload=True)\""
+
+[tasks.start]
+description = "Миграции и запуск сервера (то же, что делает деплой)"
+env = { AUTO_MIGRATE = "false" }
+run = "alembic upgrade head && python -c \"import os, uvicorn; uvicorn.run('app.main:app', host=os.environ.get('HOST', '0.0.0.0'), port=int(os.environ.get('PORT', 8000)))\""
+
+[tasks.watch]
+description = "Фоновый процесс: перезапускать проверки при изменении кода"
+run = "mise watch check --glob 'app/**/*.py' --glob 'tests/**/*.py'"
