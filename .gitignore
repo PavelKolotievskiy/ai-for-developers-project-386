@@ -16,6 +16,9 @@ dist/
 build/
 *.egg-info/
 
+# снимки браузера из локальной проверки интерфейса
+.playwright-mcp/
+
 .DS_Store
 .idea/
 .vscode/
