@@ -1,0 +1,169 @@
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from ..config import Settings, get_settings
+from ..models import STATUS_CONFIRMED, AvailabilityRule, Booking, EventType
+from ..time_utils import UTC, get_timezone, now_utc, to_utc
+from .slots import (
+    Rule,
+    Slot,
+    SlotOptions,
+    Span,
+    find_free_slots,
+    is_free,
+    next_available_day,
+)
+
+__all__ = [
+    "BookingError",
+    "SlotUnavailableError",
+    "UnknownEventTypeError",
+    "create_booking",
+    "ensure_slot_free",
+    "free_slots",
+    "get_event_type",
+    "list_event_types",
+    "load_rules",
+    "next_available_day",
+    "upcoming_bookings",
+]
+
+
+class BookingError(Exception):
+    """Ошибка бронирования с готовым текстом для пользователя."""
+
+
+class UnknownEventTypeError(BookingError):
+    pass
+
+
+class SlotUnavailableError(BookingError):
+    pass
+
+
+def slot_options(settings: Settings) -> SlotOptions:
+    return SlotOptions(
+        step_minutes=settings.slot_step_minutes,
+        lead_minutes=settings.slot_lead_minutes,
+    )
+
+
+async def list_event_types(session: AsyncSession) -> list[EventType]:
+    result = await session.execute(select(EventType).order_by(EventType.duration_minutes))
+    return list(result.scalars())
+
+
+async def get_event_type(session: AsyncSession, slug: str) -> EventType | None:
+    return await session.scalar(select(EventType).where(EventType.slug == slug))
+
+
+async def load_rules(session: AsyncSession) -> list[Rule]:
+    result = await session.execute(
+        select(AvailabilityRule).order_by(AvailabilityRule.weekday, AvailabilityRule.starts_at)
+    )
+    return [
+        Rule(weekday=rule.weekday, starts_at=rule.starts_at, ends_at=rule.ends_at)
+        for rule in result.scalars()
+    ]
+
+
+async def upcoming_bookings(
+    session: AsyncSession, *, moment: datetime | None = None, limit: int = 20
+) -> list[Booking]:
+    now = to_utc(moment) if moment is not None else now_utc()
+    result = await session.execute(
+        select(Booking)
+        .options(selectinload(Booking.event_type))
+        .where(
+            Booking.status == STATUS_CONFIRMED,
+            Booking.ends_at >= now,
+        )
+        .order_by(Booking.starts_at)
+        .limit(limit)
+    )
+    return list(result.scalars())
+
+
+async def get_booking(session: AsyncSession, booking_id) -> Booking | None:
+    result = await session.execute(
+        select(Booking).options(selectinload(Booking.event_type)).where(Booking.id == booking_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def _day_spans(session: AsyncSession, day: date, tz_name: str) -> list[Span]:
+    """Подбирает записи, которые могут пересекаться с выбранным днём."""
+    tz = get_timezone(tz_name)
+    day_start = datetime.combine(day, time.min, tzinfo=tz).astimezone(UTC)
+    day_end = datetime.combine(day, time.max, tzinfo=tz).astimezone(UTC)
+    result = await session.execute(
+        select(Booking.starts_at, Booking.ends_at).where(
+            Booking.status == STATUS_CONFIRMED,
+            Booking.starts_at < day_end + timedelta(days=1),
+            Booking.ends_at > day_start - timedelta(days=1),
+        )
+    )
+    return [Span(starts_at=starts_at, ends_at=ends_at) for starts_at, ends_at in result]
+
+
+async def free_slots(session: AsyncSession, event_type: EventType, day: date) -> list[Slot]:
+    """Свободные слоты дня для выбранного типа встречи."""
+    settings = get_settings()
+    return find_free_slots(
+        day=day,
+        rules=await load_rules(session),
+        duration_minutes=event_type.duration_minutes,
+        tz=get_timezone(settings.timezone),
+        bookings=await _day_spans(session, day, settings.timezone),
+        options=slot_options(settings),
+        horizon_days=settings.booking_horizon_days,
+    )
+
+
+async def ensure_slot_free(
+    session: AsyncSession, event_type: EventType, starts_at: datetime
+) -> Slot:
+    """Возвращает слот или падает с понятной ошибкой, если слота нет в продаже."""
+    settings = get_settings()
+    starts_utc = to_utc(starts_at)
+    day = starts_utc.astimezone(get_timezone(settings.timezone)).date()
+    slots = await free_slots(session, event_type, day)
+    if not is_free(starts_utc, slots):
+        raise SlotUnavailableError("Это время уже занято или недоступно. Выберите другой слот.")
+    return next(slot for slot in slots if slot.starts_at == starts_utc)
+
+
+async def create_booking(
+    session: AsyncSession,
+    *,
+    event_type: EventType,
+    starts_at: datetime,
+    guest_name: str,
+    guest_email: str,
+) -> Booking:
+    slot = await ensure_slot_free(session, event_type, starts_at)
+    booking = Booking(
+        event_type_id=event_type.id,
+        starts_at=slot.starts_at,
+        ends_at=slot.ends_at,
+        guest_name=guest_name.strip(),
+        guest_email=guest_email.strip().lower(),
+        status=STATUS_CONFIRMED,
+    )
+    session.add(booking)
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        # Гонка двух пользователей: PostgreSQL отклоняет пересекающийся интервал.
+        await session.rollback()
+        raise SlotUnavailableError(
+            "Это время только что заняли. Выберите другой свободный слот."
+        ) from error
+    await session.refresh(booking)
+    return booking

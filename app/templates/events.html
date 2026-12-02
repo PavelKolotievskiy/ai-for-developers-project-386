@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Предстоящие события · Календарь звонков{% endblock %}
+
+{% block content %}
+  <h1>Предстоящие события</h1>
+
+  {% if events %}
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Когда</th>
+          <th>Формат</th>
+          <th>Кто записан</th>
+          <th>Email</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for booking in events %}
+          <tr>
+            <td>
+              <a href="/book/{{ booking.id }}">
+                <time datetime="{{ booking.starts_at | iso }}">
+                  {{ booking.starts_at | local_date }} ({{ booking.starts_at | local_weekday }}) ·
+                  {{ booking.starts_at | local_time }}–{{ booking.ends_at | local_time }}
+                </time>
+              </a>
+            </td>
+            <td>{{ booking.event_type.label }}</td>
+            <td>{{ booking.guest_name }}</td>
+            <td>{{ booking.guest_email }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Записей нет.</p>
+  {% endif %}
+
+  <p><a class="button button-primary" href="{{ urls.booking }}">Записаться</a></p>
+{% endblock %}

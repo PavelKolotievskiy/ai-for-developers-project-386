@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="hero">
+    <h1>Календарь звонков</h1>
+    <p class="lead">
+      Владелец публикует время, доступное для встреч, а любой гость выбирает свободный слот
+      и записывается на звонок. Никакой переписки в мессенджере: выбор типа встречи, даты и времени.
+    </p>
+    <a class="button button-primary button-large" href="{{ urls.booking }}">Записаться</a>
+  </section>
+
+  <section class="cards">
+    <h2>Форматы встреч</h2>
+    <div class="card-row">
+      {% for event_type in event_types %}
+        <article class="card">
+          <h3>{{ event_type.label }}</h3>
+          <p class="muted">{{ event_type.duration_minutes }} минут разговора</p>
+          <a class="button" href="{{ urls.calendar }}?event_type={{ event_type.slug }}">
+            Выбрать время
+          </a>
+        </article>
+      {% else %}
+        <p class="muted">Форматы встреч ещё не настроены.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="steps">
+    <h2>Как это работает</h2>
+    <ol>
+      <li>Выбираете формат встречи — 15 или 30 минут.</li>
+      <li>Выбираете дату и свободный слот из календаря.</li>
+      <li>Указываете имя и email, чтобы подтвердить запись.</li>
+      <li>Запись появляется в списке предстоящих событий.</li>
+    </ol>
+    <p class="muted">
+      Время показано в часовом поясе {{ timezone }}. Записаться можно минимум за
+      {{ lead_minutes }} минут до начала встречи.
+    </p>
+  </section>
+{% endblock %}

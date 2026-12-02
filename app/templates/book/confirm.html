@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Подтверждение · Календарь звонков{% endblock %}
+
+{% block content %}
+  <h1>Шаг 3. Подтверждение записи</h1>
+
+  {% if errors %}
+    <ul class="errors">
+      {% for message in errors %}
+        <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if slot %}
+    <div class="summary">
+      <p class="summary-date">
+        {{ slot.starts_at | local_date }} ({{ slot.starts_at | local_weekday }})
+        <strong>{{ slot.starts_at | local_time }}–{{ slot.ends_at | local_time }}</strong>
+      </p>
+      <p class="muted">{{ selected_type.label }} · часовой пояс {{ timezone }}</p>
+    </div>
+
+    <form class="form" method="post" action="{{ urls.booking }}">
+      <input type="hidden" name="event_type" value="{{ selected_type.slug }}" />
+      <input type="hidden" name="starts_at" value="{{ slot.starts_at | iso }}" />
+
+      <label>
+        Имя
+        <input name="guest_name" value="{{ form_name }}" required minlength="2" maxlength="120" />
+      </label>
+      <label>
+        Email
+        <input
+          type="email"
+          name="guest_email"
+          value="{{ form_email }}"
+          required
+          maxlength="255"
+          placeholder="you@example.com"
+        />
+      </label>
+
+      <button class="button button-primary button-large" type="submit">Подтвердить запись</button>
+    </form>
+  {% else %}
+    <p class="muted">Слот не выбран или уже недоступен.</p>
+    {% if selected_type %}
+      <p>
+        <a class="button button-primary" href="{{ urls.calendar }}?event_type={{ selected_type.slug }}">
+          Выбрать другое время
+        </a>
+      </p>
+    {% endif %}
+  {% endif %}
+
+  <ol class="progress">
+    <li>{{ selected_type.label if selected_type else "Формат" }}</li>
+    <li>Дата и время</li>
+    <li class="active">Имя и email</li>
+  </ol>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Вы записаны · Календарь звонков{% endblock %}
+
+{% block content %}
+  <h1>Вы записаны</h1>
+
+  <div class="summary">
+    <p class="summary-date">
+      {{ booking.starts_at | local_date }} ({{ booking.starts_at | local_weekday }})
+      <strong>{{ booking.starts_at | local_time }}–{{ booking.ends_at | local_time }}</strong>
+    </p>
+    <p>{{ booking.event_type.label }} · часовой пояс {{ timezone }}</p>
+    <p class="muted">{{ booking.guest_name }}, {{ booking.guest_email }}</p>
+  </div>
+
+  <p>
+    <a class="button button-primary" href="{{ urls.booking }}">Записаться ещё раз</a>
+    <a class="button" href="{{ urls.events }}">Предстоящие события</a>
+  </p>
+{% endblock %}

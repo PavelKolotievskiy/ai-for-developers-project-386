@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
+
+UTC = UTC
+
+WEEKDAY_NAMES = (
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота",
+    "воскресенье",
+)
+
+
+def get_timezone(name: str) -> ZoneInfo:
+    return ZoneInfo(name)
+
+
+def now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def to_utc(value: datetime) -> datetime:
+    """Приводит datetime к UTC. Naive-значения считаются UTC (так хранит SQLite)."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def to_local(value: datetime, tz_name: str) -> datetime:
+    return to_utc(value).astimezone(get_timezone(tz_name))
+
+
+def today_local(tz_name: str) -> date:
+    return datetime.now(get_timezone(tz_name)).date()
+
+
+def iso_utc(value: datetime) -> str:
+    return to_utc(value).isoformat()
+
+
+def parse_utc(value: str, tz_name: str = "UTC") -> datetime:
+    """Разбирает ISO-дату. Naive-значения трактуются как локальное время владельца."""
+    raw = value.strip()
+    if raw.endswith("Z"):
+        raw = f"{raw[:-1]}+00:00"
+    parsed = datetime.fromisoformat(raw)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=get_timezone(tz_name))
+    return parsed.astimezone(UTC)
+
+
+def parse_date(value: str) -> date:
+    return date.fromisoformat(value.strip())
+
+
+def weekday_name(value: date) -> str:
+    return WEEKDAY_NAMES[value.weekday()]

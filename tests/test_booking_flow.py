@@ -1,0 +1,149 @@
+"""Сквозные тесты сценария записи (HTTP-слой + сервисы)."""
+
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timedelta
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+
+SLOT_LINK_RE = re.compile(r'href="(/book/confirm\?[^"]+)"')
+
+
+async def _bookable_slot(client: httpx.AsyncClient, slug: str) -> dict[str, str]:
+    """Находит первый доступный слот в ближайших двух неделях."""
+    for offset in range(1, 15):
+        day = (date.today() + timedelta(days=offset)).isoformat()
+        response = await client.get("/book/calendar", params={"event_type": slug, "date": day})
+        assert response.status_code == 200
+        match = SLOT_LINK_RE.search(response.text)
+        if match:
+            query = parse_qs(urlparse(match.group(1)).query)
+            return {key: values[0] for key, values in query.items()}
+    raise AssertionError("Не нашли свободный слот в ближайших 14 днях")
+
+
+async def _book(client: httpx.AsyncClient, slug: str, *, name: str, email: str):
+    slot = await _bookable_slot(client, slug)
+    return await client.post(
+        "/book",
+        data={
+            "event_type": slot["event_type"],
+            "starts_at": slot["starts_at"],
+            "guest_name": name,
+            "guest_email": email,
+        },
+    )
+
+
+async def test_landing_page_describes_the_service(client: httpx.AsyncClient) -> None:
+    response = await client.get("/")
+
+    assert response.status_code == 200
+    assert "Календарь звонков" in response.text
+    assert 'href="/book"' in response.text
+
+
+async def test_type_page_lists_both_formats(client: httpx.AsyncClient) -> None:
+    response = await client.get("/book")
+
+    assert response.status_code == 200
+    assert "15" in response.text
+    assert "30" in response.text
+
+
+async def test_calendar_rejects_unknown_event_type(client: httpx.AsyncClient) -> None:
+    response = await client.get("/book/calendar", params={"event_type": "no-such-type"})
+
+    assert response.status_code == 404
+    assert "Неизвестный тип события" in response.text
+
+
+async def test_calendar_warns_about_a_past_date(client: httpx.AsyncClient) -> None:
+    response = await client.get(
+        "/book/calendar", params={"event_type": "meeting30", "date": "2000-01-01"}
+    )
+
+    assert response.status_code == 200
+    assert "дата уже прошла" in response.text
+
+
+async def test_confirm_page_rejects_a_time_outside_the_grid(client: httpx.AsyncClient) -> None:
+    slot = await _bookable_slot(client, "meeting30")
+    shifted = datetime.fromisoformat(slot["starts_at"]) + timedelta(minutes=1)
+
+    response = await client.get(
+        "/book/confirm", params={"event_type": slot["event_type"], "starts_at": shifted.isoformat()}
+    )
+
+    assert response.status_code == 409
+    assert "Слот не выбран" in response.text
+
+
+async def test_full_booking_flow(client: httpx.AsyncClient) -> None:
+    type_page = await client.get("/book")
+    assert type_page.status_code == 200
+
+    calendar_page = await client.get("/book/calendar", params={"event_type": "meeting15"})
+    assert calendar_page.status_code == 200
+
+    response = await _book(client, "meeting15", name="Анна Петрова", email="anna@example.com")
+
+    assert response.status_code == 200
+    assert "Вы записаны" in response.text
+    assert "Анна Петрова" in response.text
+    assert "anna@example.com" in response.text
+
+
+async def test_events_page_shows_the_booking(client: httpx.AsyncClient) -> None:
+    await _book(client, "meeting30", name="Иван Смирнов", email="ivan@example.com")
+
+    response = await client.get("/events")
+
+    assert response.status_code == 200
+    assert "Иван Смирнов" in response.text
+    assert "ivan@example.com" in response.text
+
+
+async def test_same_slot_cannot_be_booked_twice(client: httpx.AsyncClient) -> None:
+    slot = await _bookable_slot(client, "meeting30")
+    first = await client.post(
+        "/book",
+        data={**slot, "guest_name": "Первый гость", "guest_email": "first@example.com"},
+    )
+    assert first.status_code == 200
+
+    second = await client.post(
+        "/book",
+        data={**slot, "guest_name": "Второй гость", "guest_email": "second@example.com"},
+    )
+
+    assert second.status_code == 409
+    assert "занято" in second.text
+    assert "Второй гость" not in (await client.get("/events")).text
+
+
+async def test_invalid_email_is_rejected(client: httpx.AsyncClient) -> None:
+    slot = await _bookable_slot(client, "meeting15")
+
+    response = await client.post(
+        "/book",
+        data={**slot, "guest_name": "Проверка", "guest_email": "not-an-email"},
+    )
+
+    assert response.status_code == 422
+    assert "Email" in response.text
+
+
+async def test_unknown_booking_page_returns_404(client: httpx.AsyncClient) -> None:
+    response = await client.get("/book/11111111-1111-1111-1111-111111111111")
+
+    assert response.status_code == 404
+
+
+async def test_healthcheck(client: httpx.AsyncClient) -> None:
+    response = await client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
