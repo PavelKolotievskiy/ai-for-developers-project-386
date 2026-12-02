@@ -63,7 +63,10 @@ jobs:
 
       # Схема из миграций: поднятие, откат, поднятие — так же, как при деплое
       - name: Проверить миграции Alembic
-        run: mise run migrate ::: migrate-rollback ::: migrate
+        run: |
+          mise run migrate
+          mise run migrate-rollback
+          mise run migrate
 
       # Тесты идут на этой же PostgreSQL: TEST_DATABASE_URL подхвачена из окружения
       - name: Тесты на PostgreSQL
