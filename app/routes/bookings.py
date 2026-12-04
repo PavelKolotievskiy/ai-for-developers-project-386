@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Path, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
 from ..models import EventType
 from ..schemas import BookingForm
 from ..services import (
     BookingError,
+    Slot,
     SlotUnavailableError,
     create_booking,
     ensure_slot_free,
@@ -23,7 +25,7 @@ from ..services import (
     next_available_day,
 )
 from ..templating import render
-from ..time_utils import parse_date, parse_utc, weekday_name
+from ..time_utils import date_local, parse_date, parse_utc, weekday_name
 from .pages import SessionDep, page_context
 
 router = APIRouter(prefix="/book")
@@ -36,6 +38,11 @@ FIELD_LABELS = {
     "guest_comment": "Комментарий",
 }
 
+# Сколько ближайших свободных начал этого дня предлагаем Гостю на странице отказа.
+OTHER_STARTS_SHOWN = 6
+
+BAD_TIME_MESSAGE = "Некорректное время. Выберите его в календаре."
+
 ContextDep = Annotated[dict, Depends(page_context)]
 
 
@@ -44,17 +51,61 @@ def _humanize(error: dict) -> str:
     return f"{FIELD_LABELS.get(field, field)}: {error['msg']}"
 
 
+def _attempted_start(value: str, timezone_name: str) -> datetime | None:
+    """Время из формы как момент; None, если Гость прислал не дату и время."""
+    try:
+        return parse_utc(value, timezone_name)
+    except ValueError:
+        return None
+
+
+def _nearest_free_starts(starts: list[Slot], attempted: datetime) -> list[Slot]:
+    """Ближайшие к сорванному моменту свободные начала того же дня — по хронологии."""
+    nearest = sorted(starts, key=lambda slot: abs((slot.starts_at - attempted).total_seconds()))
+    return sorted(nearest[:OTHER_STARTS_SHOWN], key=lambda slot: slot.starts_at)
+
+
 async def _confirm_error(
     request: Request,
     ctx: dict,
+    session: AsyncSession,
     selected_type: EventType | None,
-    message: str,
+    errors: list[str],
     status_code: int,
     *,
     guest_name: str = "",
     guest_email: str = "",
     guest_comment: str | None = None,
+    event_type_slug: str = "",
+    attempted: datetime | None = None,
+    starts_at_value: str = "",
+    refused: bool = True,
 ) -> HTMLResponse:
+    """Страница подтверждения, на которой Гость остаётся со своей заполненной формой.
+
+    Отказ не выбрасывает Гостя из шага подтверждения: имя, email и комментарий возвращаются
+    в поля формы, Формат звонка и время, которое не удалось занять, названы, рядом — другие
+    свободные начала этого дня и ссылка на календарь того же Формата и той же даты.
+
+    `refused` отличает «время не удалось занять» (409) от ошибок проверки формы (422):
+    подсказку о другом времени и другие начала предлагаем только при отказе.
+    """
+    attempted_slot: Slot | None = None
+    selected_date: date | None = None
+    other_starts: list[Slot] = []
+
+    if selected_type is not None and attempted is not None:
+        duration = timedelta(minutes=selected_type.duration_minutes)
+        attempted_slot = Slot(
+            starts_at=attempted,
+            ends_at=attempted + duration,
+            duration_minutes=selected_type.duration_minutes,
+        )
+        selected_date = date_local(attempted, get_settings().timezone)
+        if refused:
+            available = await free_slots(session, selected_type, selected_date, now=ctx["now"])
+            other_starts = _nearest_free_starts(available, attempted)
+
     return render(
         request,
         "book/confirm.html",
@@ -62,10 +113,16 @@ async def _confirm_error(
             **ctx,
             "selected_type": selected_type,
             "slot": None,
-            "errors": [message],
+            "attempted_slot": attempted_slot,
+            "other_starts": other_starts,
+            "selected_date": selected_date,
+            "refused": refused,
+            "errors": errors,
+            "form_event_type": selected_type.slug if selected_type else event_type_slug,
             "form_name": guest_name,
             "form_email": guest_email,
             "form_comment": guest_comment or "",
+            "form_starts_at": starts_at_value,
         },
         status_code=status_code,
     )
@@ -170,12 +227,44 @@ async def confirm_page(
             request, "book/type.html", {**ctx, "error": "Неизвестный формат звонка."}, 404
         )
 
+    slot_start = _attempted_start(starts_at, settings.timezone)
+    if slot_start is None:
+        return await _confirm_error(
+            request,
+            ctx,
+            session,
+            selected_type,
+            [BAD_TIME_MESSAGE],
+            409,
+            event_type_slug=event_type,
+            starts_at_value=starts_at,
+        )
+
     try:
-        slot_start = parse_utc(starts_at, settings.timezone)
         slot = await ensure_slot_free(session, selected_type, slot_start, now=ctx["now"])
-    except (SlotUnavailableError, ValueError) as error:
-        message = str(error) if not isinstance(error, ValueError) else "Некорректное время."
-        return await _confirm_error(request, ctx, selected_type, message, 409)
+    except SlotUnavailableError as error:
+        return await _confirm_error(
+            request,
+            ctx,
+            session,
+            selected_type,
+            [str(error)],
+            409,
+            event_type_slug=event_type,
+            attempted=slot_start,
+            starts_at_value=starts_at,
+        )
+    except BookingError:
+        return await _confirm_error(
+            request,
+            ctx,
+            session,
+            selected_type,
+            [BAD_TIME_MESSAGE],
+            409,
+            event_type_slug=event_type,
+            starts_at_value=starts_at,
+        )
 
     return render(
         request,
@@ -184,10 +273,16 @@ async def confirm_page(
             **ctx,
             "selected_type": selected_type,
             "slot": slot,
+            "attempted_slot": None,
+            "other_starts": [],
+            "selected_date": date_local(slot.starts_at, settings.timezone),
+            "refused": False,
             "errors": [],
+            "form_event_type": selected_type.slug,
             "form_name": "",
             "form_email": "",
             "form_comment": "",
+            "form_starts_at": "",
         },
     )
 
@@ -218,19 +313,20 @@ async def create_booking_page(
         )
     except ValidationError as error:
         selected_type = await get_event_type(session, event_type)
-        return render(
+        return await _confirm_error(
             request,
-            "book/confirm.html",
-            {
-                **ctx,
-                "selected_type": selected_type,
-                "slot": None,
-                "errors": [_humanize(item) for item in error.errors()],
-                "form_name": guest_name,
-                "form_email": guest_email,
-                "form_comment": guest_comment or "",
-            },
-            status_code=422,
+            ctx,
+            session,
+            selected_type,
+            [_humanize(item) for item in error.errors()],
+            422,
+            guest_name=guest_name,
+            guest_email=guest_email,
+            guest_comment=guest_comment,
+            event_type_slug=event_type,
+            attempted=_attempted_start(starts_at, settings.timezone),
+            starts_at_value=starts_at,
+            refused=False,
         )
 
     selected_type = await get_event_type(session, payload.event_type)
@@ -239,27 +335,61 @@ async def create_booking_page(
             request, "book/type.html", {**ctx, "error": "Неизвестный формат звонка."}, 404
         )
 
+    slot_start = _attempted_start(payload.starts_at, settings.timezone)
+    if slot_start is None:
+        return await _confirm_error(
+            request,
+            ctx,
+            session,
+            selected_type,
+            [BAD_TIME_MESSAGE],
+            409,
+            guest_name=guest_name,
+            guest_email=guest_email,
+            guest_comment=guest_comment,
+            event_type_slug=payload.event_type,
+            starts_at_value=payload.starts_at,
+        )
+
     try:
         booking = await create_booking(
             session,
             event_type=selected_type,
-            starts_at=parse_utc(payload.starts_at, settings.timezone),
+            starts_at=slot_start,
             guest_name=payload.guest_name,
             guest_email=payload.guest_email,
             guest_comment=payload.guest_comment,
             now=ctx["now"],
         )
-    except (BookingError, ValueError) as error:
-        message = str(error) or "Проверьте выбранное время."
+    except BookingError as error:
+        # Гонка двух Гостей или занятое время: текст отказа уже человеческий.
         return await _confirm_error(
             request,
             ctx,
+            session,
             selected_type,
-            message,
+            [str(error) or "Проверьте выбранное время."],
             409,
             guest_name=guest_name,
             guest_email=guest_email,
             guest_comment=guest_comment,
+            event_type_slug=payload.event_type,
+            attempted=slot_start,
+            starts_at_value=payload.starts_at,
+        )
+    except ValueError:
+        return await _confirm_error(
+            request,
+            ctx,
+            session,
+            selected_type,
+            [BAD_TIME_MESSAGE],
+            409,
+            guest_name=guest_name,
+            guest_email=guest_email,
+            guest_comment=guest_comment,
+            event_type_slug=payload.event_type,
+            starts_at_value=payload.starts_at,
         )
 
     return RedirectResponse(url=f"/book/{booking.id}", status_code=303)

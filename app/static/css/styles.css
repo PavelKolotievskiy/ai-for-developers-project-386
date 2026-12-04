@@ -212,6 +212,7 @@ label {
 }
 
 input,
+select,
 textarea {
   display: block;
   width: 100%;
@@ -230,6 +231,7 @@ textarea {
 }
 
 input:focus,
+select:focus,
 textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -279,6 +281,17 @@ textarea:focus {
 .summary-date {
   margin: 0 0 6px;
   font-size: 20px;
+}
+
+.summary-date .caption {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Отказ: Гость остался на шаге подтверждения со своей формой. */
+.summary-refused {
+  border-color: #f2c3bf;
 }
 
 .form {
