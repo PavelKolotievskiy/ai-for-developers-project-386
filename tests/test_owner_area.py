@@ -137,15 +137,20 @@ async def test_owner_area_asks_for_credentials(
 async def test_wrong_pair_is_refused(
     client: httpx.AsyncClient, owner_credentials: tuple[str, str]
 ) -> None:
-    """Неверная пара — тот же 401; учётных данных Владельца в ответе нет."""
-    username, _ = owner_credentials
+    """Неверные учётные данные — тот же 401; учётных данных Владельца в ответе нет."""
+    username, password = owner_credentials
 
-    response = await client.get("/owner/bookings", auth=httpx.BasicAuth(username, "не-та-пара"))
+    attempts = [
+        await client.get("/owner/bookings", auth=httpx.BasicAuth(username, "не-та-пара")),
+        await client.get("/owner/bookings", auth=httpx.BasicAuth("не-тот-логин", password)),
+        await client.get("/owner/bookings", headers={"Authorization": "Bearer whatever"}),
+    ]
 
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"].lower().startswith("basic")
-    assert "set-cookie" not in response.headers
-    assert owner_credentials[1] not in response.text
+    for response in attempts:
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"].lower().startswith("basic")
+        assert "set-cookie" not in response.headers
+        assert password not in response.text
 
 
 async def test_owner_area_is_absent_without_the_pair(
