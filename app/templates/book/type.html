@@ -11,6 +11,9 @@
       <a class="card card-link" href="{{ urls.calendar }}?event_type={{ event_type.slug }}">
         <h3>{{ event_type.label }}</h3>
         <p class="muted">{{ event_type.duration_minutes }} минут</p>
+        {% if event_type.description %}
+          <p class="muted">{{ event_type.description }}</p>
+        {% endif %}
         <span class="button button-primary">Далее →</span>
       </a>
     {% else %}

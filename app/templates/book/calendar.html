@@ -5,8 +5,12 @@
 {% block content %}
   <h1>Шаг 2. Дата и время</h1>
   <p class="lead">
-    {{ selected_type.label }} · свободное время показано в часовом поясе {{ timezone }}
+    {{ selected_type.label }} · {{ selected_type.duration_minutes | duration }} · свободное время
+    показано в часовом поясе {{ timezone }}
   </p>
+  {% if selected_type.description %}
+    <p class="muted">{{ selected_type.description }}</p>
+  {% endif %}
 
   <form class="date-form" method="get" action="{{ urls.calendar }}">
     <input type="hidden" name="event_type" value="{{ selected_type.slug }}" />
