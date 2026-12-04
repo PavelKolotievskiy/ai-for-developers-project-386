@@ -169,7 +169,8 @@ async def test_confirm_page_rejects_a_time_outside_the_grid(
     )
 
     assert response.status_code == 409
-    assert "Время не выбрано" in response.text
+    assert "не удалось занять" in response.text
+    assert "Другое свободное время этого дня" in response.text
 
 
 async def test_full_booking_flow(client: httpx.AsyncClient, today: date) -> None:
