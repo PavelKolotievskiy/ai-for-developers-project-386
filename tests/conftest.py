@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import AsyncIterator, Iterator
+import sys
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -32,13 +34,95 @@ OWNER_PASSWORD = "shared-secret-pair"
 os.environ["OWNER_USERNAME"] = ""
 os.environ["OWNER_PASSWORD"] = ""
 
+from app import time_utils  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import create_engine  # noqa: E402
 from app.main import app, lifespan  # noqa: E402
 from app.models import Base  # noqa: E402
 from app.seed import seed_defaults  # noqa: E402
+from app.time_utils import date_local, to_utc  # noqa: E402
 
 get_settings.cache_clear()
+
+# --- Шов текущего момента ---------------------------------------------------
+# Приложение смотрит в системные часы только через `app.time_utils.now_utc`
+# (это сторожит тест tests/test_clock_independence.py). Тесты подменяют её
+# фиксированным моментом, поэтому ни одна проверка не зависит от того, во сколько
+# и в какой день недели её запустили: «сегодня» всегда будний день в середине
+# Окна доступности, и у него гарантированно есть старты.
+#
+# `TEST_FROZEN_NOW` переключает момент — так один и тот же прогон проверяют на
+# враждебные часы (выходной 23:50 UTC, будний 17:45 UTC).
+SYSTEM_NOW = time_utils.now_utc
+DEFAULT_FROZEN_NOW = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)  # четверг
+FROZEN_NOW = (
+    to_utc(datetime.fromisoformat(os.environ["TEST_FROZEN_NOW"]))
+    if os.environ.get("TEST_FROZEN_NOW")
+    else DEFAULT_FROZEN_NOW
+)
+_FAKE_NOWS: set[Callable[[], datetime]] = set()  # все подмены часов, созданные фикстурами
+
+
+def _freeze_clock(monkeypatch: pytest.MonkeyPatch, moment: datetime) -> datetime:
+    """Ставит фиксированный момент вместо часов во все модули, которые их импортировали.
+
+    `from app.time_utils import now_utc` привязывает имя в самом модуле, поэтому одной
+    подмены `app.time_utils.now_utc` мало: проходим по sys.modules и меняем имя там, где
+    оно указывает на настоящие часы или на уже созданную нами подмену (так `clock_at`
+    работает поверх autouse-фикстуры `frozen_now`). Возвращает фиксированный момент.
+    """
+    frozen = to_utc(moment)
+
+    def now_frozen() -> datetime:
+        return frozen
+
+    _FAKE_NOWS.add(now_frozen)
+    for module in list(sys.modules.values()):
+        current = getattr(module, "now_utc", None)
+        if current is SYSTEM_NOW or current in _FAKE_NOWS:
+            monkeypatch.setattr(module, "now_utc", now_frozen)
+    return frozen
+
+
+@pytest.fixture(autouse=True)
+def frozen_now(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    """Фиксированный «сейчас» каждой проверки: часы приложения стоят на `FROZEN_NOW`."""
+    return _freeze_clock(monkeypatch, FROZEN_NOW)
+
+
+@pytest.fixture
+def today(frozen_now: datetime) -> date:
+    """«Сегодня» в часовом поясе Владельца — по фиксированному моменту тестов."""
+    return date_local(frozen_now, get_settings().timezone)
+
+
+@pytest.fixture
+def clock_at(monkeypatch: pytest.MonkeyPatch) -> Callable[[datetime], Iterator[datetime]]:
+    """Контекст-менеджер: на время блока ставит часы приложения на заданный момент.
+
+    Нужен проверкам, которые специально играют враждебными часами: выходной 23:50 UTC,
+    будний вечер 17:45 UTC.
+    """
+
+    @contextmanager
+    def move(moment: datetime) -> Iterator[datetime]:
+        yield _freeze_clock(monkeypatch, moment)
+
+    return move
+
+
+@pytest.fixture
+def system_clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[], datetime]:
+    """На время теста возвращает приложению настоящие часы.
+
+    Так видно, что без переданного момента сервисы по-прежнему берут «сейчас», а не
+    значение, зашитое тестами.
+    """
+    for module in list(sys.modules.values()):
+        current = getattr(module, "now_utc", None)
+        if current is SYSTEM_NOW or current in _FAKE_NOWS:
+            monkeypatch.setattr(module, "now_utc", SYSTEM_NOW)
+    return SYSTEM_NOW
 
 
 @pytest.fixture(scope="session")
@@ -84,8 +168,12 @@ def require_postgres() -> None:
 
 
 @pytest.fixture
-async def client(schema: None) -> AsyncIterator[httpx.AsyncClient]:
-    """HTTP-клиент поверх приложения с полным циклом lifespan (справочники сеются в lifespan)."""
+async def client(schema: None, frozen_now: datetime) -> AsyncIterator[httpx.AsyncClient]:
+    """HTTP-клиент поверх приложения с полным циклом lifespan (справочники сеются в lifespan).
+
+    Момент «сейчас» зафиксирован фикстурой `frozen_now`: страницы календаря видят одно и то
+    же сегодня при любом времени запуска теста.
+    """
     await _clear_data()
     async with lifespan(app):
         transport = httpx.ASGITransport(app=app)
@@ -162,8 +250,8 @@ async def client_without_owner_pair(
 
 
 @pytest.fixture
-async def session(schema: None) -> AsyncIterator[object]:
-    """Сессия БД для тестов сервисного слоя."""
+async def session(schema: None, frozen_now: datetime) -> AsyncIterator[object]:
+    """Сессия БД для тестов сервисного слоя, с фиксированным моментом «сейчас»."""
     await _clear_data()
     test_engine = create_engine(os.environ["DATABASE_URL"])
     session_factory = async_sessionmaker(test_engine, expire_on_commit=False)

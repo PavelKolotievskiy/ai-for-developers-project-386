@@ -51,10 +51,10 @@ async def test_calendar_shows_the_description_of_the_chosen_format(
     assert FOR_15_MINUTES not in page
 
 
-async def _confirm_link(client: httpx.AsyncClient, slug: str) -> str:
+async def _confirm_link(client: httpx.AsyncClient, slug: str, *, today: date) -> str:
     """Первая ссылка на шаг подтверждения для этого Формата."""
     for offset in range(1, 15):
-        day = (date.today() + timedelta(days=offset)).isoformat()
+        day = (today + timedelta(days=offset)).isoformat()
         response = await client.get("/book/calendar", params={"event_type": slug, "date": day})
         assert response.status_code == 200
         match = SLOT_LINK_RE.search(response.text)
@@ -63,9 +63,11 @@ async def _confirm_link(client: httpx.AsyncClient, slug: str) -> str:
     raise AssertionError("Не нашли свободное время в ближайших 14 днях")
 
 
-async def test_confirm_step_restates_the_chosen_format(client: httpx.AsyncClient) -> None:
+async def test_confirm_step_restates_the_chosen_format(
+    client: httpx.AsyncClient, today: date
+) -> None:
     """На шаге подтверждения Гость видит название, описание и длительность своего Формата."""
-    link = await _confirm_link(client, "meeting30")
+    link = await _confirm_link(client, "meeting30", today=today)
 
     response = await client.get(link)
 
@@ -78,9 +80,11 @@ async def test_confirm_step_restates_the_chosen_format(client: httpx.AsyncClient
     assert FOR_15_MINUTES not in page
 
 
-async def test_showcase_pages_use_the_visitor_vocabulary(client: httpx.AsyncClient) -> None:
+async def test_showcase_pages_use_the_visitor_vocabulary(
+    client: httpx.AsyncClient, today: date
+) -> None:
     """Описания форматов приходят Гостю без служебных слов."""
-    link = await _confirm_link(client, "meeting15")
+    link = await _confirm_link(client, "meeting15", today=today)
 
     pages = [
         (await client.get("/book")).text,

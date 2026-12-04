@@ -126,7 +126,7 @@ async def calendar_page(
             f"до {max_date} включительно. Эта дата уже за его границей."
         )
 
-    slots = await free_slots(session, selected_type, selected_date)
+    slots = await free_slots(session, selected_type, selected_date, now=ctx["now"])
     if not slots:
         # Выходной или день вне часов приёма: подсказываем ближайший день внутри окна записи.
         nearest = nearest_open_day(selected_date + timedelta(days=1))
@@ -169,7 +169,7 @@ async def confirm_page(
 
     try:
         slot_start = parse_utc(starts_at, settings.timezone)
-        slot = await ensure_slot_free(session, selected_type, slot_start)
+        slot = await ensure_slot_free(session, selected_type, slot_start, now=ctx["now"])
     except (SlotUnavailableError, ValueError) as error:
         message = str(error) if not isinstance(error, ValueError) else "Некорректное время."
         return await _confirm_error(request, ctx, selected_type, message, 409)
@@ -239,6 +239,7 @@ async def create_booking_page(
             starts_at=parse_utc(payload.starts_at, settings.timezone),
             guest_name=payload.guest_name,
             guest_email=payload.guest_email,
+            now=ctx["now"],
         )
     except (BookingError, ValueError) as error:
         message = str(error) or "Проверьте выбранное время."

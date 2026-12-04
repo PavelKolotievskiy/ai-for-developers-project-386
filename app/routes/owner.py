@@ -18,15 +18,15 @@ from fastapi.responses import HTMLResponse
 from ..config import get_settings
 from ..services import load_rules, summarize_rules, upcoming_bookings
 from ..templating import render
-from .pages import SessionDep, page_context
+from .pages import MomentDep, SessionDep, page_context
 
 AUTHENTICATION_HINT = 'Basic charset="UTF-8"'
 
 
-async def owner_context(session: SessionDep) -> dict:
+async def owner_context(session: SessionDep, now: MomentDep) -> dict:
     """Контекст раздела Владельца: тот же, что видит Гость, плюс его Окна доступности."""
     return {
-        **await page_context(session),
+        **await page_context(session, now),
         "availability_windows": summarize_rules(await load_rules(session)),
     }
 
@@ -104,5 +104,5 @@ async def bookings_page(
     return render(
         request,
         "owner/bookings.html",
-        {**ctx, "bookings": await upcoming_bookings(session, limit=limit)},
+        {**ctx, "bookings": await upcoming_bookings(session, moment=ctx["now"], limit=limit)},
     )

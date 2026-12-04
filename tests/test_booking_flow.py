@@ -11,10 +11,14 @@ import httpx
 SLOT_LINK_RE = re.compile(r'href="(/book/confirm\?[^"]+)"')
 
 
-async def _bookable_slot(client: httpx.AsyncClient, slug: str) -> dict[str, str]:
-    """Находит первый доступный слот внутри Окна записи, пропустив сегодня."""
+async def _bookable_slot(client: httpx.AsyncClient, slug: str, *, today: date) -> dict[str, str]:
+    """Находит первый доступный слот внутри Окна записи, пропустив сегодня.
+
+    `today` — «сегодня» по фиксированному моменту тестов (`today` из conftest), а не по
+    настоящим часам: иначе прогон вечером или в выходной остался бы без единого слота.
+    """
     for offset in range(1, 14):
-        day = (date.today() + timedelta(days=offset)).isoformat()
+        day = (today + timedelta(days=offset)).isoformat()
         response = await client.get("/book/calendar", params={"event_type": slug, "date": day})
         assert response.status_code == 200
         match = SLOT_LINK_RE.search(response.text)
@@ -24,8 +28,10 @@ async def _bookable_slot(client: httpx.AsyncClient, slug: str) -> dict[str, str]
     raise AssertionError("Не нашли свободный слот в Окне записи")
 
 
-async def _book(client: httpx.AsyncClient, slug: str, *, name: str, email: str):
-    slot = await _bookable_slot(client, slug)
+async def _book(
+    client: httpx.AsyncClient, slug: str, *, name: str, email: str, today: date
+) -> httpx.Response:
+    slot = await _bookable_slot(client, slug, today=today)
     return await client.post(
         "/book",
         data={
@@ -64,8 +70,10 @@ async def test_landing_page_lists_availability_windows(client: httpx.AsyncClient
     assert "14:00–18:00" in response.text
 
 
-async def test_landing_page_hides_other_guests_bookings(client: httpx.AsyncClient) -> None:
-    await _book(client, "meeting15", name="Олег Скрытый", email="oleg@example.com")
+async def test_landing_page_hides_other_guests_bookings(
+    client: httpx.AsyncClient, today: date
+) -> None:
+    await _book(client, "meeting15", name="Олег Скрытый", email="oleg@example.com", today=today)
 
     response = await client.get("/")
 
@@ -74,10 +82,14 @@ async def test_landing_page_hides_other_guests_bookings(client: httpx.AsyncClien
     assert 'class="upcoming"' not in response.text
 
 
-async def test_visitor_pages_drop_the_retired_vocabulary(client: httpx.AsyncClient) -> None:
+async def test_visitor_pages_drop_the_retired_vocabulary(
+    client: httpx.AsyncClient, today: date
+) -> None:
     calendar = await client.get("/book/calendar", params={"event_type": "meeting15"})
-    booked = await _book(client, "meeting15", name="Гость Витрина", email="visitor@example.com")
-    slot = await _bookable_slot(client, "meeting30")
+    booked = await _book(
+        client, "meeting15", name="Гость Витрина", email="visitor@example.com", today=today
+    )
+    slot = await _bookable_slot(client, "meeting30", today=today)
     confirm = await client.get(
         "/book/confirm", params={"event_type": slot["event_type"], "starts_at": slot["starts_at"]}
     )
@@ -98,10 +110,12 @@ async def test_visitor_pages_drop_the_retired_vocabulary(client: httpx.AsyncClie
             assert retired not in lowered, f"{retired!r} осталось в тексте страницы"
 
 
-async def test_guest_pages_do_not_link_to_the_bookings_list(client: httpx.AsyncClient) -> None:
+async def test_guest_pages_do_not_link_to_the_bookings_list(
+    client: httpx.AsyncClient, today: date
+) -> None:
     """Открытая часть потеряла ссылку на список Записей: её больше нет нигде (ADR-0002)."""
     booked = await _book(
-        client, "meeting30", name="Гость Без Списка", email="nosuchlist@example.com"
+        client, "meeting30", name="Гость Без Списка", email="nosuchlist@example.com", today=today
     )
 
     pages = [
@@ -144,8 +158,10 @@ async def test_calendar_warns_about_a_past_date(client: httpx.AsyncClient) -> No
     assert "дата уже прошла" in response.text
 
 
-async def test_confirm_page_rejects_a_time_outside_the_grid(client: httpx.AsyncClient) -> None:
-    slot = await _bookable_slot(client, "meeting30")
+async def test_confirm_page_rejects_a_time_outside_the_grid(
+    client: httpx.AsyncClient, today: date
+) -> None:
+    slot = await _bookable_slot(client, "meeting30", today=today)
     shifted = datetime.fromisoformat(slot["starts_at"]) + timedelta(minutes=1)
 
     response = await client.get(
@@ -156,14 +172,16 @@ async def test_confirm_page_rejects_a_time_outside_the_grid(client: httpx.AsyncC
     assert "Время не выбрано" in response.text
 
 
-async def test_full_booking_flow(client: httpx.AsyncClient) -> None:
+async def test_full_booking_flow(client: httpx.AsyncClient, today: date) -> None:
     type_page = await client.get("/book")
     assert type_page.status_code == 200
 
     calendar_page = await client.get("/book/calendar", params={"event_type": "meeting15"})
     assert calendar_page.status_code == 200
 
-    response = await _book(client, "meeting15", name="Анна Петрова", email="anna@example.com")
+    response = await _book(
+        client, "meeting15", name="Анна Петрова", email="anna@example.com", today=today
+    )
 
     assert response.status_code == 200
     assert "Вы записаны" in response.text
@@ -172,10 +190,10 @@ async def test_full_booking_flow(client: httpx.AsyncClient) -> None:
 
 
 async def test_other_guest_bookings_moved_to_the_owner_area(
-    client: httpx.AsyncClient, owner_client: httpx.AsyncClient
+    client: httpx.AsyncClient, owner_client: httpx.AsyncClient, today: date
 ) -> None:
     """Список Записей ушёл в раздел Владельца: наружу он больше не отдаётся (ADR-0002)."""
-    await _book(client, "meeting30", name="Иван Смирнов", email="ivan@example.com")
+    await _book(client, "meeting30", name="Иван Смирнов", email="ivan@example.com", today=today)
 
     assert (await client.get("/events")).status_code == 404
     guest_pages = [
@@ -195,9 +213,9 @@ async def test_other_guest_bookings_moved_to_the_owner_area(
 
 
 async def test_same_slot_cannot_be_booked_twice(
-    client: httpx.AsyncClient, owner_client: httpx.AsyncClient
+    client: httpx.AsyncClient, owner_client: httpx.AsyncClient, today: date
 ) -> None:
-    slot = await _bookable_slot(client, "meeting30")
+    slot = await _bookable_slot(client, "meeting30", today=today)
     first = await client.post(
         "/book",
         data={**slot, "guest_name": "Первый гость", "guest_email": "first@example.com"},
@@ -216,8 +234,8 @@ async def test_same_slot_cannot_be_booked_twice(
     assert "second@example.com" not in agenda.text
 
 
-async def test_invalid_email_is_rejected(client: httpx.AsyncClient) -> None:
-    slot = await _bookable_slot(client, "meeting15")
+async def test_invalid_email_is_rejected(client: httpx.AsyncClient, today: date) -> None:
+    slot = await _bookable_slot(client, "meeting15", today=today)
 
     response = await client.post(
         "/book",

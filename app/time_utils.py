@@ -21,6 +21,12 @@ def get_timezone(name: str) -> ZoneInfo:
 
 
 def now_utc() -> datetime:
+    """Текущий момент в UTC.
+
+    Единственная точка приложения, которая смотрит в системные часы: весь остальной код
+    получает момент параметром (`now=`/`moment=`) либо через эту функцию. Тесты подменяют
+    её и тем самым фиксируют «сейчас» (см. `tests/conftest.py`).
+    """
     return datetime.now(UTC)
 
 
@@ -35,8 +41,14 @@ def to_local(value: datetime, tz_name: str) -> datetime:
     return to_utc(value).astimezone(get_timezone(tz_name))
 
 
+def date_local(moment: datetime, tz_name: str) -> date:
+    """Дата заданного момента в часовом поясе Владельца."""
+    return to_utc(moment).astimezone(get_timezone(tz_name)).date()
+
+
 def today_local(tz_name: str) -> date:
-    return datetime.now(get_timezone(tz_name)).date()
+    """Сегодня по часам: дата текущего момента в часовом поясе Владельца."""
+    return date_local(now_utc(), tz_name)
 
 
 def iso_utc(value: datetime) -> str:

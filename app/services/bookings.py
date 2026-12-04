@@ -78,6 +78,7 @@ async def load_rules(session: AsyncSession) -> list[Rule]:
 async def upcoming_bookings(
     session: AsyncSession, *, moment: datetime | None = None, limit: int = 20
 ) -> list[Booking]:
+    """Предстоящие записи: `moment` — «сейчас», по умолчанию настоящие часы."""
     now = to_utc(moment) if moment is not None else now_utc()
     result = await session.execute(
         select(Booking)
@@ -115,8 +116,13 @@ async def spans_in_range(session: AsyncSession, start_day: date, end_day: date) 
     return [Span(starts_at=starts_at, ends_at=ends_at) for starts_at, ends_at in result]
 
 
-async def free_slots(session: AsyncSession, event_type: EventType, day: date) -> list[Slot]:
-    """Свободные слоты дня для выбранного формата звонка."""
+async def free_slots(
+    session: AsyncSession, event_type: EventType, day: date, *, now: datetime | None = None
+) -> list[Slot]:
+    """Свободные слоты дня для выбранного формата звонка.
+
+    `now` — момент, от которого считают окно записи и запас старта; без него — настоящие часы.
+    """
     settings = get_settings()
     return find_free_slots(
         day=day,
@@ -126,17 +132,25 @@ async def free_slots(session: AsyncSession, event_type: EventType, day: date) ->
         bookings=await spans_in_range(session, day, day),
         options=slot_options(settings),
         horizon_days=settings.booking_horizon_days,
+        now=now,
     )
 
 
 async def ensure_slot_free(
-    session: AsyncSession, event_type: EventType, starts_at: datetime
+    session: AsyncSession,
+    event_type: EventType,
+    starts_at: datetime,
+    *,
+    now: datetime | None = None,
 ) -> Slot:
-    """Возвращает слот или падает с понятной ошибкой, если слота нет в продаже."""
+    """Возвращает слот или падает с понятной ошибкой, если слота нет в продаже.
+
+    `now` задаёт момент продажи: тот же шов, что у `free_slots`.
+    """
     settings = get_settings()
     starts_utc = to_utc(starts_at)
     day = starts_utc.astimezone(get_timezone(settings.timezone)).date()
-    slots = await free_slots(session, event_type, day)
+    slots = await free_slots(session, event_type, day, now=now)
     if not is_free(starts_utc, slots):
         raise SlotUnavailableError("Это время уже занято или недоступно. Выберите другое время.")
     return next(slot for slot in slots if slot.starts_at == starts_utc)
@@ -149,8 +163,10 @@ async def create_booking(
     starts_at: datetime,
     guest_name: str,
     guest_email: str,
+    now: datetime | None = None,
 ) -> Booking:
-    slot = await ensure_slot_free(session, event_type, starts_at)
+    """Создаёт запись. `now` — момент проверки слота, по умолчанию настоящие часы."""
+    slot = await ensure_slot_free(session, event_type, starts_at, now=now)
     booking = Booking(
         event_type_id=event_type.id,
         starts_at=slot.starts_at,

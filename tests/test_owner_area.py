@@ -14,10 +14,13 @@ from app.services import get_event_type
 SLOT_LINK_RE = re.compile(r'href="(/book/confirm\?[^"]+)"')
 
 
-async def _free_slot(client: httpx.AsyncClient, slug: str) -> str:
-    """Начало первого свободного времени в ближайших днях Окна записи."""
+async def _free_slot(client: httpx.AsyncClient, slug: str, *, today: date) -> str:
+    """Начало первого свободного времени в ближайших днях Окна записи.
+
+    `today` — «сегодня» по фиксированному моменту тестов, а не по часам запуска.
+    """
     for offset in range(1, 14):
-        day = (date.today() + timedelta(days=offset)).isoformat()
+        day = (today + timedelta(days=offset)).isoformat()
         calendar = await client.get("/book/calendar", params={"event_type": slug, "date": day})
         assert calendar.status_code == 200
         match = SLOT_LINK_RE.search(calendar.text)
@@ -26,12 +29,14 @@ async def _free_slot(client: httpx.AsyncClient, slug: str) -> str:
     raise AssertionError("Не нашли свободное время в Окне записи")
 
 
-async def _book(client: httpx.AsyncClient, slug: str, *, name: str, email: str) -> None:
+async def _book(
+    client: httpx.AsyncClient, slug: str, *, name: str, email: str, today: date
+) -> None:
     response = await client.post(
         "/book",
         data={
             "event_type": slug,
-            "starts_at": await _free_slot(client, slug),
+            "starts_at": await _free_slot(client, slug, today=today),
             "guest_name": name,
             "guest_email": email,
         },
@@ -66,10 +71,9 @@ async def _seed_booking(
 
 
 async def test_owner_sees_only_confirmed_and_unfinished_calls(
-    session, owner_client: httpx.AsyncClient
+    session, owner_client: httpx.AsyncClient, today: date
 ) -> None:
     """Повестка Владельца: подтверждённые и не завершившиеся Звонки, по времени начала."""
-    today = date.today()
     # Вставляем в порядке, обратном хронологическому: порядок задаёт запрос, а не удача.
     await _seed_booking(
         session,
@@ -204,10 +208,12 @@ async def test_owner_sees_the_call_formats(owner_client: httpx.AsyncClient) -> N
 
 
 async def test_owner_sees_upcoming_calls_with_guest_contacts(
-    owner_client: httpx.AsyncClient,
+    owner_client: httpx.AsyncClient, today: date
 ) -> None:
     """В разделе Владельца предстоящий Звонок виден вместе с контактами Гостя."""
-    await _book(owner_client, "meeting30", name="Иван Смирнов", email="ivan@example.com")
+    await _book(
+        owner_client, "meeting30", name="Иван Смирнов", email="ivan@example.com", today=today
+    )
 
     response = await owner_client.get("/owner/bookings")
 

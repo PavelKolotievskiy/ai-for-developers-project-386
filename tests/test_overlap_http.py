@@ -17,10 +17,10 @@ import pytest
 SLOT_HREF_RE = re.compile(r'href="/book/confirm\?([^"]+)"')
 
 
-async def _first_free_slot(client: httpx.AsyncClient, slug: str) -> dict[str, str]:
+async def _first_free_slot(client: httpx.AsyncClient, slug: str, *, today: date) -> dict[str, str]:
     """Первое предложенное начало ближайшего рабочего дня для выбранного Формата."""
     for offset in range(1, 14):
-        day = (date.today() + timedelta(days=offset)).isoformat()
+        day = (today + timedelta(days=offset)).isoformat()
         response = await client.get("/book/calendar", params={"event_type": slug, "date": day})
         assert response.status_code == 200
         match = SLOT_HREF_RE.search(response.text)
@@ -68,10 +68,10 @@ async def _book(
 
 
 async def test_time_taken_by_one_format_is_refused_for_another(
-    client: httpx.AsyncClient,
+    client: httpx.AsyncClient, today: date
 ) -> None:
     """Записанный 30-минутный Звонок закрыл и середину интервала для 15-минутного."""
-    slot = await _first_free_slot(client, "meeting30")
+    slot = await _first_free_slot(client, "meeting30", today=today)
 
     first = await _book(
         client,
@@ -95,9 +95,9 @@ async def test_time_taken_by_one_format_is_refused_for_another(
     assert "занято" in second.text
 
 
-async def test_refused_attempt_leaves_no_booking(client: httpx.AsyncClient) -> None:
+async def test_refused_attempt_leaves_no_booking(client: httpx.AsyncClient, today: date) -> None:
     """Отказ второму Гостю не оставил Записи и не тронул Запись первого."""
-    slot = await _first_free_slot(client, "meeting30")
+    slot = await _first_free_slot(client, "meeting30", today=today)
     first = await _book(
         client,
         slug=slot["event_type"],
@@ -131,10 +131,10 @@ async def test_refused_attempt_leaves_no_booking(client: httpx.AsyncClient) -> N
 
 
 async def test_interval_of_another_format_may_start_exactly_at_the_taken_end(
-    client: httpx.AsyncClient,
+    client: httpx.AsyncClient, today: date
 ) -> None:
     """Интервалы полуоткрытые: другой Формат стартует ровно там, где кончилось занятое."""
-    slot = await _first_free_slot(client, "meeting30")
+    slot = await _first_free_slot(client, "meeting30", today=today)
     first = await _book(
         client,
         slug=slot["event_type"],
@@ -202,9 +202,11 @@ def _assert_human_refusal(response: httpx.Response) -> None:
         assert token not in text, f"в тексте отказа осталось служебное имя {token!r}"
 
 
-async def test_refusal_names_no_constraint_or_driver(client: httpx.AsyncClient) -> None:
+async def test_refusal_names_no_constraint_or_driver(
+    client: httpx.AsyncClient, today: date
+) -> None:
     """Гость читает человеческое объяснение, а не имя ограничения базы."""
-    slot = await _first_free_slot(client, "meeting30")
+    slot = await _first_free_slot(client, "meeting30", today=today)
     first = await _book(
         client,
         slug=slot["event_type"],
@@ -227,10 +229,10 @@ async def test_refusal_names_no_constraint_or_driver(client: httpx.AsyncClient) 
 
 
 async def test_stale_confirm_link_of_a_taken_time_refuses_without_internal_names(
-    client: httpx.AsyncClient,
+    client: httpx.AsyncClient, today: date
 ) -> None:
     """Ссылка на время, занятым чужим Форматом, не создаёт Запись и не показывает службу."""
-    slot = await _first_free_slot(client, "meeting30")
+    slot = await _first_free_slot(client, "meeting30", today=today)
     first = await _book(
         client,
         slug=slot["event_type"],
@@ -249,10 +251,10 @@ async def test_stale_confirm_link_of_a_taken_time_refuses_without_internal_names
 
 
 async def test_refusal_keeps_the_guest_on_step_three_of_their_format(
-    client: httpx.AsyncClient,
+    client: httpx.AsyncClient, today: date
 ) -> None:
     """Отказ не выбрасывает Гостя из шага подтверждения: путь к другому времени на месте."""
-    slot = await _first_free_slot(client, "meeting30")
+    slot = await _first_free_slot(client, "meeting30", today=today)
     first = await _book(
         client,
         slug=slot["event_type"],
@@ -285,10 +287,10 @@ async def test_refusal_keeps_the_guest_on_step_three_of_their_format(
     ),
 )
 async def test_second_guest_keeps_the_filled_in_values_after_the_refusal(
-    client: httpx.AsyncClient,
+    client: httpx.AsyncClient, today: date
 ) -> None:
     """Заполненная форма сохранена: Гость видит свои имя и email на странице отказа."""
-    slot = await _first_free_slot(client, "meeting30")
+    slot = await _first_free_slot(client, "meeting30", today=today)
     first = await _book(
         client,
         slug=slot["event_type"],

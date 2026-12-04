@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -15,20 +16,33 @@ from ..services import (
     summarize_rules,
 )
 from ..templating import render
-from ..time_utils import now_utc, today_local
+from ..time_utils import date_local, now_utc
 
 router = APIRouter()
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
-async def page_context(session: SessionDep) -> dict:
+async def current_moment() -> datetime:
+    """Шов текущего момента для HTTP-слоя: по умолчанию — настоящие часы.
+
+    Маршруты не вызывают `now_utc()` сами: момент приходит зависимостью один раз на запрос
+    и дальше передаётся в сервисы (`ctx["now"]`). Тесты ставят на место часов фиксированный
+    момент (`tests/conftest.py`).
+    """
+    return now_utc()
+
+
+MomentDep = Annotated[datetime, Depends(current_moment)]
+
+
+async def page_context(session: SessionDep, now: MomentDep) -> dict:
     """Общий контекст всех страниц: меню, часовой пояс, форматы звонка."""
     settings = get_settings()
     return {
-        "now": now_utc(),
+        "now": now,
         "timezone": settings.timezone,
-        "today": today_local(settings.timezone),
+        "today": date_local(now, settings.timezone),
         "horizon_days": settings.booking_horizon_days,
         "lead_minutes": settings.slot_lead_minutes,
         "event_types": await list_event_types(session),
@@ -47,7 +61,7 @@ async def index_page(
         "index.html",
         {
             **ctx,
-            "nearest_free": await nearest_free_time(session, ctx["event_types"]),
+            "nearest_free": await nearest_free_time(session, ctx["event_types"], moment=ctx["now"]),
             "availability_windows": summarize_rules(await load_rules(session)),
         },
     )
