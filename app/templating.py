@@ -19,7 +19,6 @@ URLS = {
     "booking": "/book",
     "calendar": "/book/calendar",
     "confirm": "/book/confirm",
-    "events": "/events",
     "owner": "/owner",
     "owner_bookings": "/owner/bookings",
 }

@@ -21,10 +21,12 @@
         {% for booking in bookings %}
           <tr>
             <td>
-              <time datetime="{{ booking.starts_at | iso }}">
-                {{ booking.starts_at | local_date }} ({{ booking.starts_at | local_weekday }}) ·
-                {{ booking.starts_at | local_time }}–{{ booking.ends_at | local_time }}
-              </time>
+              <a href="{{ urls.booking }}/{{ booking.id }}">
+                <time datetime="{{ booking.starts_at | iso }}">
+                  {{ booking.starts_at | local_date }} ({{ booking.starts_at | local_weekday }}) ·
+                  {{ booking.starts_at | local_time }}–{{ booking.ends_at | local_time }}
+                </time>
+              </a>
             </td>
             <td>{{ booking.event_type.label }}</td>
             <td>{{ booking.duration_minutes | duration }}</td>

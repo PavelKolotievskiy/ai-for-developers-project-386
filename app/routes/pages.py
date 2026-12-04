@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,6 @@ from ..services import (
     load_rules,
     nearest_free_time,
     summarize_rules,
-    upcoming_bookings,
 )
 from ..templating import render
 from ..time_utils import now_utc, today_local
@@ -52,15 +51,3 @@ async def index_page(
             "availability_windows": summarize_rules(await load_rules(session)),
         },
     )
-
-
-@router.get("/events", response_class=HTMLResponse)
-async def events_page(
-    request: Request,
-    session: SessionDep,
-    ctx: Annotated[dict, Depends(page_context)],
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> HTMLResponse:
-    """Список ближайших записей: кто и на когда записан."""
-    events = await upcoming_bookings(session, limit=limit)
-    return render(request, "events.html", {**ctx, "events": events})

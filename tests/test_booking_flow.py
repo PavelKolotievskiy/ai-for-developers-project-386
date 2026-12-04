@@ -76,18 +76,48 @@ async def test_landing_page_hides_other_guests_bookings(client: httpx.AsyncClien
 
 async def test_visitor_pages_drop_the_retired_vocabulary(client: httpx.AsyncClient) -> None:
     calendar = await client.get("/book/calendar", params={"event_type": "meeting15"})
+    booked = await _book(client, "meeting15", name="Гость Витрина", email="visitor@example.com")
+    slot = await _bookable_slot(client, "meeting30")
+    confirm = await client.get(
+        "/book/confirm", params={"event_type": slot["event_type"], "starts_at": slot["starts_at"]}
+    )
+    personal = await client.get("/book/11111111-1111-1111-1111-111111111111")
 
     pages = [
         (await client.get("/")).text,
         (await client.get("/book")).text,
         calendar.text,
-        (await client.get("/events")).text,
+        confirm.text,
+        booked.text,
+        personal.text,
     ]
 
     for text in pages:
         lowered = text.lower()
         for retired in ("слот", "владелец", "встреч", "тип события", "предстоящие события"):
             assert retired not in lowered, f"{retired!r} осталось в тексте страницы"
+
+
+async def test_guest_pages_do_not_link_to_the_bookings_list(client: httpx.AsyncClient) -> None:
+    """Открытая часть потеряла ссылку на список Записей: её больше нет нигде (ADR-0002)."""
+    booked = await _book(
+        client, "meeting30", name="Гость Без Списка", email="nosuchlist@example.com"
+    )
+
+    pages = [
+        (await client.get("/")).text,
+        (await client.get("/book")).text,
+        (await client.get("/book/calendar", params={"event_type": "meeting30"})).text,
+        booked.text,
+    ]
+
+    for text in pages:
+        assert 'href="/events"' not in text
+        assert 'href="/owner' not in text
+        assert "Ближайшие записи" not in text
+
+    response = await client.get("/events")
+    assert response.status_code == 404
 
 
 async def test_type_page_lists_both_formats(client: httpx.AsyncClient) -> None:
@@ -141,17 +171,32 @@ async def test_full_booking_flow(client: httpx.AsyncClient) -> None:
     assert "anna@example.com" in response.text
 
 
-async def test_events_page_shows_the_booking(client: httpx.AsyncClient) -> None:
+async def test_other_guest_bookings_moved_to_the_owner_area(
+    client: httpx.AsyncClient, owner_client: httpx.AsyncClient
+) -> None:
+    """Список Записей ушёл в раздел Владельца: наружу он больше не отдаётся (ADR-0002)."""
     await _book(client, "meeting30", name="Иван Смирнов", email="ivan@example.com")
 
-    response = await client.get("/events")
+    assert (await client.get("/events")).status_code == 404
+    guest_pages = [
+        (await client.get("/")).text,
+        (await client.get("/book")).text,
+        (await client.get("/book/calendar", params={"event_type": "meeting30"})).text,
+    ]
+    for text in guest_pages:
+        assert "Иван Смирнов" not in text
+        assert "ivan@example.com" not in text
 
-    assert response.status_code == 200
-    assert "Иван Смирнов" in response.text
-    assert "ivan@example.com" in response.text
+    agenda = await owner_client.get("/owner/bookings")
+
+    assert agenda.status_code == 200
+    assert "Иван Смирнов" in agenda.text
+    assert "ivan@example.com" in agenda.text
 
 
-async def test_same_slot_cannot_be_booked_twice(client: httpx.AsyncClient) -> None:
+async def test_same_slot_cannot_be_booked_twice(
+    client: httpx.AsyncClient, owner_client: httpx.AsyncClient
+) -> None:
     slot = await _bookable_slot(client, "meeting30")
     first = await client.post(
         "/book",
@@ -166,7 +211,9 @@ async def test_same_slot_cannot_be_booked_twice(client: httpx.AsyncClient) -> No
 
     assert second.status_code == 409
     assert "занято" in second.text
-    assert "Второй гость" not in (await client.get("/events")).text
+    agenda = await owner_client.get("/owner/bookings")
+    assert "Второй гость" not in agenda.text
+    assert "second@example.com" not in agenda.text
 
 
 async def test_invalid_email_is_rejected(client: httpx.AsyncClient) -> None:

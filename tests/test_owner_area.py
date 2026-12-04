@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
+
+from app.models import STATUS_CANCELLED, STATUS_CONFIRMED, Booking
+from app.services import get_event_type
 
 SLOT_LINK_RE = re.compile(r'href="(/book/confirm\?[^"]+)"')
 
 
 async def _free_slot(client: httpx.AsyncClient, slug: str) -> str:
-    """Начало первого свободного Свободного времени ближайших дней Окна записи."""
+    """Начало первого свободного времени в ближайших днях Окна записи."""
     for offset in range(1, 14):
         day = (date.today() + timedelta(days=offset)).isoformat()
         calendar = await client.get("/book/calendar", params={"event_type": slug, "date": day})
@@ -34,6 +37,89 @@ async def _book(client: httpx.AsyncClient, slug: str, *, name: str, email: str) 
         },
     )
     assert response.status_code == 200
+
+
+async def _seed_booking(
+    session,
+    slug: str,
+    starts_at: datetime,
+    ends_at: datetime,
+    *,
+    name: str,
+    email: str,
+    status: str,
+) -> None:
+    """Запись, у которой нет пути в интерфейсе: отмена и завершившийся Звонок."""
+    event_type = await get_event_type(session, slug)
+    assert event_type is not None
+    session.add(
+        Booking(
+            event_type_id=event_type.id,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            guest_name=name,
+            guest_email=email,
+            status=status,
+        )
+    )
+    await session.commit()
+
+
+async def test_owner_sees_only_confirmed_and_unfinished_calls(
+    session, owner_client: httpx.AsyncClient
+) -> None:
+    """Повестка Владельца: подтверждённые и не завершившиеся Звонки, по времени начала."""
+    today = date.today()
+    # Вставляем в порядке, обратном хронологическому: порядок задаёт запрос, а не удача.
+    await _seed_booking(
+        session,
+        "meeting30",
+        datetime.combine(today + timedelta(days=3), time(14, 0), tzinfo=UTC),
+        datetime.combine(today + timedelta(days=3), time(14, 30), tzinfo=UTC),
+        name="Поздний Звонок",
+        email="late@example.com",
+        status=STATUS_CONFIRMED,
+    )
+    await _seed_booking(
+        session,
+        "meeting15",
+        datetime.combine(today + timedelta(days=1), time(9, 0), tzinfo=UTC),
+        datetime.combine(today + timedelta(days=1), time(9, 15), tzinfo=UTC),
+        name="Ранний Звонок",
+        email="early@example.com",
+        status=STATUS_CONFIRMED,
+    )
+    await _seed_booking(
+        session,
+        "meeting15",
+        datetime.combine(today - timedelta(days=1), time(10, 0), tzinfo=UTC),
+        datetime.combine(today - timedelta(days=1), time(10, 15), tzinfo=UTC),
+        name="Завершённый Звонок",
+        email="past@example.com",
+        status=STATUS_CONFIRMED,
+    )
+    await _seed_booking(
+        session,
+        "meeting30",
+        datetime.combine(today + timedelta(days=2), time(11, 0), tzinfo=UTC),
+        datetime.combine(today + timedelta(days=2), time(11, 30), tzinfo=UTC),
+        name="Отменённый Звонок",
+        email="cancelled@example.com",
+        status=STATUS_CANCELLED,
+    )
+
+    page = (await owner_client.get("/owner/bookings")).text
+
+    assert "Ранний Звонок" in page
+    assert "early@example.com" in page
+    assert "Звонок на 15 минут" in page
+    assert ">15 мин<" in page
+    # Начался раньше, ещё не закончился — Владельцу он тоже нужен.
+    assert page.index("Ранний Звонок") < page.index("Поздний Звонок")
+    assert "Завершённый Звонок" not in page
+    assert "Отменённый Звонок" not in page
+    assert "past@example.com" not in page
+    assert "cancelled@example.com" not in page
 
 
 async def test_owner_area_asks_for_credentials(
@@ -104,12 +190,12 @@ async def test_owner_sees_the_call_formats(owner_client: httpx.AsyncClient) -> N
     assert "meeting15" in page
     assert "Звонок на 15 минут" in page
     assert "один вопрос" in page
-    assert "15 мин" in page
+    assert ">15 мин<" in page
 
     assert "meeting30" in page
     assert "Звонок на 30 минут" in page
     assert "разобрать тему целиком" in page
-    assert "30 мин" in page
+    assert ">30 мин<" in page
 
 
 async def test_owner_sees_upcoming_calls_with_guest_contacts(
@@ -125,4 +211,4 @@ async def test_owner_sees_upcoming_calls_with_guest_contacts(
     assert "Иван Смирнов" in page
     assert "ivan@example.com" in page
     assert "Звонок на 30 минут" in page
-    assert "30 мин" in page
+    assert ">30 мин<" in page
