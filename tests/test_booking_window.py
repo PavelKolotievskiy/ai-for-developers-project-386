@@ -57,6 +57,42 @@ async def test_lead_time_only_shortens_today(session) -> None:
     assert to_local(tomorrow[0].starts_at, settings.timezone).time() == time(9, 0)
 
 
+async def test_last_day_of_the_window_holds_the_whole_call(session) -> None:
+    """В последний день окна Звонок целиком умещается в Окно доступности (до 18:00)."""
+    settings = get_settings()
+    await _owner_available_every_day(session)
+    event_type = await get_event_type(session, "meeting30")
+    assert event_type is not None
+
+    last_day = today_local(settings.timezone) + timedelta(days=settings.booking_horizon_days - 1)
+    slots = await free_slots(session, event_type, last_day)
+    assert slots
+
+    local_ends = [to_local(slot.ends_at, settings.timezone) for slot in slots]
+    assert max(local_ends).time() == time(18, 0)
+    assert all(to_local(slot.starts_at, settings.timezone).time() <= time(17, 30) for slot in slots)
+
+
+async def test_calendar_names_the_nearest_open_day_for_a_past_date(session, client) -> None:
+    """Прошедшая дата: переносим на ближайший подходящий день окна и называем его."""
+    settings = get_settings()
+    # приём только по средам: сегодня (пятница) закрыт, ближайший открытый день — следующая среда
+    await session.execute(delete(AvailabilityRule))
+    session.add(AvailabilityRule(weekday=2, starts_at=time(9, 0), ends_at=time(18, 0)))
+    await session.commit()
+    today = today_local(settings.timezone)
+    nearest_open_day = today + timedelta(days=(2 - today.weekday()) % 7)
+
+    response = await client.get(
+        "/book/calendar", params={"event_type": "meeting15", "date": "2000-01-01"}
+    )
+
+    assert response.status_code == 200
+    assert "дата уже прошла" in response.text
+    assert nearest_open_day.isoformat() in response.text
+    assert SLOT_LINK_RE.search(response.text)
+
+
 async def test_calendar_offers_time_on_the_last_day_of_the_window(session, client) -> None:
     """Последний день окна (13-й от сегодня) календарь предлагает как обычно."""
     settings = get_settings()
