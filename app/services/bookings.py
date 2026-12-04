@@ -26,6 +26,7 @@ __all__ = [
     "UnknownEventTypeError",
     "create_booking",
     "ensure_slot_free",
+    "format_is_retired",
     "free_slots",
     "get_event_type",
     "list_event_types",
@@ -56,13 +57,41 @@ def slot_options(settings: Settings) -> SlotOptions:
     )
 
 
-async def list_event_types(session: AsyncSession) -> list[EventType]:
-    result = await session.execute(select(EventType).order_by(EventType.duration_minutes))
+async def list_event_types(session: AsyncSession, *, on_sale_only: bool = True) -> list[EventType]:
+    """Справочник Форматов по длительности.
+
+    `on_sale_only` по умолчанию True — это витрина Гостя: снятый с продажи Формат в неё
+    не попадает. Раздел Владельца передаёт False и видит справочник целиком.
+    """
+    query = select(EventType).order_by(EventType.duration_minutes)
+    if on_sale_only:
+        query = query.where(EventType.is_active)
+    result = await session.execute(query)
     return list(result.scalars())
 
 
-async def get_event_type(session: AsyncSession, slug: str) -> EventType | None:
-    return await session.scalar(select(EventType).where(EventType.slug == slug))
+async def get_event_type(
+    session: AsyncSession, slug: str, *, on_sale_only: bool = True
+) -> EventType | None:
+    """Формат по slug — адресу Формата в ссылке Гостя.
+
+    Снятый с продажи Формат Гость не находит (None): его календарь и шаг подтверждения
+    отвечают 404. Владельцу нужен снятый Формат — он передаёт `on_sale_only=False`.
+    """
+    query = select(EventType).where(EventType.slug == slug)
+    if on_sale_only:
+        query = query.where(EventType.is_active)
+    return await session.scalar(query)
+
+
+async def format_is_retired(session: AsyncSession, slug: str) -> bool:
+    """True, если Формат с таким slug существует, но снят с продажи.
+
+    Нужна отказу Гостя: «такого Формата нет» и «этот Формат больше не предлагается» —
+    разные человеческие тексты.
+    """
+    found = await session.scalar(select(EventType.is_active).where(EventType.slug == slug))
+    return found is False
 
 
 async def load_rules(session: AsyncSession) -> list[Rule]:
@@ -78,7 +107,11 @@ async def load_rules(session: AsyncSession) -> list[Rule]:
 async def upcoming_bookings(
     session: AsyncSession, *, moment: datetime | None = None, limit: int = 20
 ) -> list[Booking]:
-    """Предстоящие записи: `moment` — «сейчас», по умолчанию настоящие часы."""
+    """Предстоящие записи: `moment` — «сейчас», по умолчанию настоящие часы.
+
+    Формат Записи может быть снят с продажи: снятие не удаляет Записи, поэтому повестка
+    Владельца показывает их как прежде — с названием Формата и его собственной длительностью.
+    """
     now = to_utc(moment) if moment is not None else now_utc()
     result = await session.execute(
         select(Booking)
@@ -122,7 +155,13 @@ async def free_slots(
     """Свободные слоты дня для выбранного формата звонка.
 
     `now` — момент, от которого считают окно записи и запас старта; без него — настоящие часы.
+
+    Снятый с продажи Формат не имеет Свободного времени: Гость до него не доходит
+    (`get_event_type` его не отдаёт), а прямая попытка занимает время и получает отказ.
     """
+    if not event_type.is_active:
+        return []
+
     settings = get_settings()
     return find_free_slots(
         day=day,

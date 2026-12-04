@@ -1,9 +1,13 @@
-"""Создание Формата звонка руками Владельца (HTTP-шов раздела Владельца).
+"""Владелец ведёт справочник Форматов звонка: создаёт, правит, снимает с продажи.
 
 Slug — канонический адрес Формата: его выбирает Владелец и позже не меняет, поэтому
 занятый slug — отказ с человеческим текстом, а не сообщение об ограничении базы.
 Проверка сервиса — первая линия, уникальность `event_types.slug` — невидимая вторая
 на случай гонки двух созданий.
+
+Правка меняет название, описание и длительность, но не slug: по slug уже живут ссылки
+Гостя. Снятие с продажи (`is_active=False`) убирает Формат из гостевого выбора и не трогает
+его Записи: интервал Записи — собственное значение Записи.
 """
 
 from __future__ import annotations
@@ -19,7 +23,9 @@ __all__ = [
     "FormatError",
     "SlugAlreadyUsedError",
     "create_event_type",
+    "set_on_sale",
     "slug_is_taken",
+    "update_event_type",
 ]
 
 #: Отказ для Владельца: имена ограничений базы сюда не попадают.
@@ -72,5 +78,39 @@ async def create_event_type(
         # Гонка двух созданий: базу спасает уникальность slug, Владельцу — тот же текст.
         await session.rollback()
         raise SlugAlreadyUsedError(SLUG_TAKEN_MESSAGE) from error
+    await session.refresh(event_type)
+    return event_type
+
+
+async def update_event_type(
+    session: AsyncSession,
+    event_type: EventType,
+    *,
+    label: str,
+    description: str,
+    duration_minutes: int,
+) -> EventType:
+    """Правит Формат: название, описание, длительность. Slug не меняется вовсе.
+
+    Slug — адрес в ссылке Гостя, его правка обнулила бы ссылки, уже данные в почте и
+    закладках. Длительность здесь же: она влияет только на новые предложения Свободного
+    времени, интервалы существующих Записей этого Формата остаются их собственными.
+    """
+    event_type.label = label
+    event_type.description = description
+    event_type.duration_minutes = duration_minutes
+    await session.commit()
+    await session.refresh(event_type)
+    return event_type
+
+
+async def set_on_sale(session: AsyncSession, event_type: EventType, *, on_sale: bool) -> EventType:
+    """Снимает Формат с продажи или возвращает его в продажу.
+
+    Снятие — деактивация, а не удаление: ни Записей Формата, ни его slug не теряется,
+    поэтому в продажу Формат возвращается той же обратной операцией.
+    """
+    event_type.is_active = on_sale
+    await session.commit()
     await session.refresh(event_type)
     return event_type

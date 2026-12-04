@@ -36,8 +36,12 @@ async def current_moment() -> datetime:
 MomentDep = Annotated[datetime, Depends(current_moment)]
 
 
-async def page_context(session: SessionDep, now: MomentDep) -> dict:
-    """Общий контекст всех страниц: меню, часовой пояс, форматы звонка."""
+async def page_context(session: SessionDep, now: MomentDep, *, on_sale_only: bool = True) -> dict:
+    """Общий контекст всех страниц: меню, часовой пояс, форматы звонка.
+
+    `on_sale_only` по умолчанию True — Гость видит только Форматы в продаже. Раздел
+    Владельца передаёт False: снятые с продажи Форматы ему нужны, чтобы вернуть их в продажу.
+    """
     settings = get_settings()
     return {
         "now": now,
@@ -45,7 +49,7 @@ async def page_context(session: SessionDep, now: MomentDep) -> dict:
         "today": date_local(now, settings.timezone),
         "horizon_days": settings.booking_horizon_days,
         "lead_minutes": settings.slot_lead_minutes,
-        "event_types": await list_event_types(session),
+        "event_types": await list_event_types(session, on_sale_only=on_sale_only),
     }
 
 

@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, time
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -90,6 +91,11 @@ class EventType(Base):
     # Описание для витрины Гостя: до 500 знаков, объясняет, для чего формат.
     description: Mapped[str | None] = mapped_column(String(500))
     duration_minutes: Mapped[int] = mapped_column(Integer)
+    # «Формат в продаже»: снятый с продажи Формат (is_active=False) Гость не видит ни в
+    # выборе Формата, ни в календаре, ни в ближайшем Свободном моменте. Его Записи не меняются.
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
 
     def __repr__(self) -> str:  # pragma: no cover - для отладки
         return f"<EventType {self.slug} {self.duration_minutes}min>"

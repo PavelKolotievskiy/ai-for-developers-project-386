@@ -119,6 +119,9 @@ async def nearest_free_time(
     Границу поиска задаёт тот же горизонт записи, что и календарь с расчётом
     Свободного времени. Самый ранний старт; если в него помещаются оба формата —
     более короткий.
+
+    Снятый с продажи Формат в поиске не участвует: Гость не должен получить момент,
+    который ему не предложить.
     """
     if not event_types:
         return None
@@ -134,7 +137,10 @@ async def nearest_free_time(
     last_day = first_day + timedelta(days=settings.booking_horizon_days - 1)
     spans = await spans_in_range(session, first_day, last_day)
     options = slot_options(settings)
-    ordered_types = sorted(event_types, key=lambda event_type: event_type.duration_minutes)
+    ordered_types = sorted(
+        (event_type for event_type in event_types if event_type.is_active),
+        key=lambda event_type: event_type.duration_minutes,
+    )
 
     day = first_day
     while day <= last_day:

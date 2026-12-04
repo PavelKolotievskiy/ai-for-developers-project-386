@@ -18,6 +18,7 @@ from ..services import (
     SlotUnavailableError,
     create_booking,
     ensure_slot_free,
+    format_is_retired,
     free_slots,
     get_booking,
     get_event_type,
@@ -43,7 +44,26 @@ OTHER_STARTS_SHOWN = 6
 
 BAD_TIME_MESSAGE = "Некорректное время. Выберите его в календаре."
 
+# Отказ Гостю, который пришёл к Формату, недоступному для записи: оба текста ведут на
+# список Форматов звонка (страница выбора — она и есть список).
+UNKNOWN_FORMAT_MESSAGE = "Неизвестный формат звонка. Выберите один из предложенных."
+RETIRED_FORMAT_MESSAGE = (
+    "Этот Формат звонка больше не предлагается: выберите другой из списка ниже."
+)
+
 ContextDep = Annotated[dict, Depends(page_context)]
+
+
+async def _format_unavailable(
+    request: Request, ctx: dict, session: AsyncSession, slug: str
+) -> HTMLResponse:
+    """404 для Формата, которого Гость не может выбрать, с указанием на список Форматов.
+
+    Текст различает два случая: Формата вовсе нет и Формат снят Владельцем с продажи.
+    """
+    retired = await format_is_retired(session, slug)
+    error = RETIRED_FORMAT_MESSAGE if retired else UNKNOWN_FORMAT_MESSAGE
+    return render(request, "book/type.html", {**ctx, "error": error}, status_code=404)
 
 
 def _humanize(error: dict) -> str:
@@ -146,12 +166,7 @@ async def calendar_page(
     settings = get_settings()
     selected_type = await get_event_type(session, event_type)
     if selected_type is None:
-        return render(
-            request,
-            "book/type.html",
-            {**ctx, "error": "Неизвестный формат звонка. Выберите один из предложенных."},
-            status_code=404,
-        )
+        return await _format_unavailable(request, ctx, session, event_type)
 
     rules = await load_rules(session)
     min_date = ctx["today"]
@@ -223,9 +238,7 @@ async def confirm_page(
     settings = get_settings()
     selected_type = await get_event_type(session, event_type)
     if selected_type is None:
-        return render(
-            request, "book/type.html", {**ctx, "error": "Неизвестный формат звонка."}, 404
-        )
+        return await _format_unavailable(request, ctx, session, event_type)
 
     slot_start = _attempted_start(starts_at, settings.timezone)
     if slot_start is None:
@@ -331,9 +344,7 @@ async def create_booking_page(
 
     selected_type = await get_event_type(session, payload.event_type)
     if selected_type is None:
-        return render(
-            request, "book/type.html", {**ctx, "error": "Неизвестный формат звонка."}, 404
-        )
+        return await _format_unavailable(request, ctx, session, payload.event_type)
 
     slot_start = _attempted_start(payload.starts_at, settings.timezone)
     if slot_start is None:

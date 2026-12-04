@@ -11,6 +11,7 @@ from .bookings import (
     UnknownEventTypeError,
     create_booking,
     ensure_slot_free,
+    format_is_retired,
     free_slots,
     get_booking,
     get_event_type,
@@ -24,7 +25,9 @@ from .formats import (
     FormatError,
     SlugAlreadyUsedError,
     create_event_type,
+    set_on_sale,
     slug_is_taken,
+    update_event_type,
 )
 from .slots import Rule, Slot, SlotOptions, Span, find_free_slots, next_available_day
 
@@ -44,6 +47,7 @@ __all__ = [
     "create_event_type",
     "ensure_slot_free",
     "find_free_slots",
+    "format_is_retired",
     "free_slots",
     "get_booking",
     "get_event_type",
@@ -52,9 +56,11 @@ __all__ = [
     "longest_window_minutes",
     "nearest_free_time",
     "next_available_day",
+    "set_on_sale",
     "slot_options",
     "slug_is_taken",
     "spans_in_range",
     "summarize_rules",
     "upcoming_bookings",
+    "update_event_type",
 ]
