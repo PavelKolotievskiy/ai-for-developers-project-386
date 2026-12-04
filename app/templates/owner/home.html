@@ -1,0 +1,35 @@
+{% extends "owner/base.html" %}
+
+{% block title %}Форматы звонка · Раздел Владельца{% endblock %}
+
+{% block owner_content %}
+  <h1>Форматы звонка</h1>
+  <p class="muted">Slug — постоянная ссылка Гостя, название и описание видны на витрине.</p>
+
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Slug</th>
+        <th>Название</th>
+        <th>Описание</th>
+        <th>Длительность</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for event_type in event_types %}
+        <tr>
+          <td><code>{{ event_type.slug }}</code></td>
+          <td>{{ event_type.label }}</td>
+          <td>{{ event_type.description or "—" }}</td>
+          <td>{{ event_type.duration_minutes | duration }}</td>
+        </tr>
+      {% else %}
+        <tr>
+          <td colspan="4">Форматов звонка пока нет.</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p><a class="button button-primary" href="{{ urls.owner_bookings }}">Предстоящие звонки</a></p>
+{% endblock %}
