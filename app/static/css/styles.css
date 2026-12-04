@@ -356,3 +356,23 @@ textarea:focus {
   margin-top: 28px;
 }
 
+/* Продажа Формата: снятый с продажи Формат Гость не выбирает, но он остаётся в списке. */
+.flag-sale {
+  color: var(--accent);
+}
+
+.flag-off-sale {
+  color: var(--error);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.row-actions form {
+  margin: 0;
+}
+

@@ -18,6 +18,23 @@ class BookingForm(BaseModel):
     guest_comment: str | None = Field(default=None, max_length=500)
 
 
+class FormatEditForm(BaseModel):
+    """Форма правки Формата звонка.
+
+    Slug здесь отсутствует намеренно: адрес Формата в ссылке Гостя не редактируется,
+    он приходит из адреса страницы правки.
+    """
+
+    label: str = Field(min_length=2, max_length=120)
+    description: str = Field(min_length=1, max_length=500)
+    duration_minutes: int = Field(ge=1, le=480)
+
+    @field_validator("label", "description", mode="before")
+    @classmethod
+    def _trim(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
 class FormatForm(BaseModel):
     """Форма раздела Владельца: новый Формат звонка.
 

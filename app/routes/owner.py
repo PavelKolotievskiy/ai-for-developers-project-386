@@ -12,19 +12,23 @@ from base64 import b64decode
 from secrets import compare_digest
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Path, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 
 from ..config import get_settings
-from ..schemas import FormatForm
+from ..models import EventType
+from ..schemas import FormatEditForm, FormatForm
 from ..services import (
     SlugAlreadyUsedError,
     create_event_type,
+    get_event_type,
     load_rules,
     longest_window_minutes,
+    set_on_sale,
     summarize_rules,
     upcoming_bookings,
+    update_event_type,
 )
 from ..templating import URLS, render
 from .pages import MomentDep, SessionDep, page_context
@@ -33,9 +37,13 @@ AUTHENTICATION_HINT = 'Basic charset="UTF-8"'
 
 
 async def owner_context(session: SessionDep, now: MomentDep) -> dict:
-    """Контекст раздела Владельца: тот же, что видит Гость, плюс его Окна доступности."""
+    """Контекст раздела Владельца: тот же, что видит Гость, плюс его Окна доступности.
+
+    `on_sale_only=False`: снятые с продажи Форматы Владельцу нужны — их он возвращает
+    в продажу, и их Записи остаются в его повестке.
+    """
     return {
-        **await page_context(session, now),
+        **await page_context(session, now, on_sale_only=False),
         "availability_windows": summarize_rules(await load_rules(session)),
     }
 
@@ -111,6 +119,12 @@ FIELD_RULES = {
 # Пустая форма: те же имена полей, что и у заполненной, чтобы страницу рисовать одним способом.
 EMPTY_FORM = {"slug": "", "label": "", "description": "", "duration_minutes": ""}
 
+# Кнопки продажи в списке Форматов: значение кнопки = новое состояние Формата.
+SALE_STATES = {"1": True, "0": False}
+SALE_FIELD_MESSAGE = (
+    "Продажа: выберите, что сделать с Форматом — снять с продажи или вернуть в продажу."
+)
+
 
 def _humanize(error: dict) -> str:
     """Отказ проверки формы Владельца: «Название: не длиннее 120 знаков»."""
@@ -124,6 +138,7 @@ async def formats_context(session: SessionDep, ctx: dict) -> dict:
 
     Длительность больше самого длинного Окна доступности — значит Свободного времени у
     такого Формата не будет никогда. Это предупреждение, а не отказ: Формат сохранён.
+    Список Владельца — весь справочник, снятые с продажи Форматы в нём тоже есть.
     """
     capacity = await longest_window_minutes(session, first_day=ctx["today"])
     return {
@@ -220,6 +235,125 @@ async def create_format(
             status_code=422,
         )
 
+    return RedirectResponse(url=URLS["owner"], status_code=303)
+
+
+def _edit_form_of(event_type: EventType) -> dict[str, str]:
+    """Заполненная форма правки: значения Формата как текст, чтобы рисовать одну форму."""
+    return {
+        "label": event_type.label,
+        "description": event_type.description or "",
+        "duration_minutes": str(event_type.duration_minutes),
+    }
+
+
+def _format_not_found(request: Request, ctx: dict) -> HTMLResponse:
+    """Формата с таким адресом нет: 404 и никаких изменений в справочнике."""
+    return render(request, "404.html", ctx, status_code=404)
+
+
+def _edit_format_page(
+    request: Request,
+    ctx: dict,
+    *,
+    event_type: EventType,
+    form: dict[str, str],
+    errors: list[str],
+    status_code: int,
+) -> HTMLResponse:
+    """Страница правки Формата: slug назван, но полем формы не является."""
+    return render(
+        request,
+        "owner/format_edit.html",
+        {**ctx, "edited": event_type, "form": form, "errors": errors},
+        status_code=status_code,
+    )
+
+
+@router.get("/formats/{slug}", response_class=HTMLResponse)
+async def edit_format_page(
+    request: Request,
+    slug: Annotated[str, Path()],
+    ctx: ContextDep,
+    session: SessionDep,
+) -> HTMLResponse:
+    """Владелец правит Формат звонка: адрес правки — его slug, он неизменен."""
+    event_type = await get_event_type(session, slug, on_sale_only=False)
+    if event_type is None:
+        return _format_not_found(request, ctx)
+
+    return _edit_format_page(
+        request,
+        ctx,
+        event_type=event_type,
+        form=_edit_form_of(event_type),
+        errors=[],
+        status_code=200,
+    )
+
+
+@router.post("/formats/{slug}", response_class=HTMLResponse)
+async def update_format(
+    request: Request,
+    slug: Annotated[str, Path()],
+    ctx: ContextDep,
+    session: SessionDep,
+    label: Annotated[str, Form()] = "",
+    description: Annotated[str, Form()] = "",
+    duration_minutes: Annotated[str, Form()] = "",
+) -> HTMLResponse:
+    """Сохраняет правку Формата: название, описание, длительность.
+
+    Slug берут из адреса, а не из формы: править адрес Гостя нельзя, поэтому случайное поле
+    `slug` в этих данных просто не читается. Длительность меняет только новые предложения
+    Свободного времени — интервалы уже сделанных Записей этого Формата остаются своими.
+    """
+    event_type = await get_event_type(session, slug, on_sale_only=False)
+    if event_type is None:
+        return _format_not_found(request, ctx)
+
+    raw = {"label": label, "description": description, "duration_minutes": duration_minutes}
+
+    try:
+        payload = FormatEditForm.model_validate(raw)
+    except ValidationError as error:
+        return _edit_format_page(
+            request,
+            ctx,
+            event_type=event_type,
+            form=raw,
+            errors=[_humanize(item) for item in error.errors()],
+            status_code=422,
+        )
+
+    await update_event_type(session, event_type, **payload.model_dump())
+    return RedirectResponse(url=URLS["owner"], status_code=303)
+
+
+@router.post("/formats/{slug}/sale", response_class=HTMLResponse)
+async def change_sale(
+    request: Request,
+    slug: Annotated[str, Path()],
+    ctx: ContextDep,
+    session: SessionDep,
+    on_sale: Annotated[str, Form()] = "",
+) -> HTMLResponse:
+    """Снимает Формат с продажи или возвращает его в продажу — одна операция в обе стороны.
+
+    Снятие не удаляет ни Формат, ни его Записи: Гость перестаёт его видеть, повестка
+    Владельца остаётся. Поэтому возврат в продажу — этот же путь с другим значением кнопки.
+    """
+    event_type = await get_event_type(session, slug, on_sale_only=False)
+    if event_type is None:
+        return _format_not_found(request, ctx)
+
+    state = SALE_STATES.get(on_sale)
+    if state is None:
+        return await _formats_home(
+            request, ctx, session, errors=[SALE_FIELD_MESSAGE], status_code=422
+        )
+
+    await set_on_sale(session, event_type, on_sale=state)
     return RedirectResponse(url=URLS["owner"], status_code=303)
 
 
