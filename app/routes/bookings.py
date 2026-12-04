@@ -23,7 +23,7 @@ from ..services import (
     next_available_day,
 )
 from ..templating import render
-from ..time_utils import parse_date, parse_utc
+from ..time_utils import parse_date, parse_utc, weekday_name
 from .pages import SessionDep, page_context
 
 router = APIRouter(prefix="/book")
@@ -105,8 +105,9 @@ async def calendar_page(
         except ValueError:
             selected_date, error = min_date, "Некорректная дата — показываем ближайшую."
     else:
+        # смещение 0 сегодня: горизонт минус единица оставляет окно ровно до max_date
         selected_date = (
-            next_available_day(min_date, rules, horizon_days=settings.booking_horizon_days)
+            next_available_day(min_date, rules, horizon_days=settings.booking_horizon_days - 1)
             or min_date
         )
 
@@ -119,6 +120,18 @@ async def calendar_page(
         )
 
     slots = await free_slots(session, selected_type, selected_date)
+    if not slots and error is None:
+        # Выходной или день вне часов приёма: подсказываем ближайший день внутри окна записи.
+        nearest = next_available_day(
+            selected_date + timedelta(days=1),
+            rules,
+            horizon_days=max_date.toordinal() - selected_date.toordinal() + 1,
+        )
+        if nearest is not None:
+            error = (
+                f"На {selected_date} ({weekday_name(selected_date)}) свободного времени нет. "
+                f"Ближайшая дата в окне записи — {nearest} ({weekday_name(nearest)})."
+            )
     return render(
         request,
         "book/calendar.html",
