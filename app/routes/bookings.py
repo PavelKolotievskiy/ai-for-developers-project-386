@@ -95,7 +95,8 @@ async def calendar_page(
 
     rules = await load_rules(session)
     min_date = ctx["today"]
-    max_date = min_date + timedelta(days=settings.booking_horizon_days)
+    # Окно записи начинается сегодня включительно: горизонт 14 — это сегодня и 13 следующих дней.
+    max_date = min_date + timedelta(days=settings.booking_horizon_days - 1)
     error: str | None = None
 
     if date_value:
@@ -112,9 +113,9 @@ async def calendar_page(
     if selected_date < min_date:
         selected_date, error = min_date, "Эта дата уже прошла — показываем ближайшую."
     elif selected_date > max_date:
-        selected_date, error = (
-            max_date,
-            f"Записаться можно не дальше, чем за {settings.booking_horizon_days} дней.",
+        error = (
+            f"Окно записи — ближайшие {settings.booking_horizon_days} календарных дней, "
+            f"до {max_date} включительно. Эта дата уже за его границей."
         )
 
     slots = await free_slots(session, selected_type, selected_date)

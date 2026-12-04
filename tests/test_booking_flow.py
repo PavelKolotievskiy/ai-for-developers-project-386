@@ -12,8 +12,8 @@ SLOT_LINK_RE = re.compile(r'href="(/book/confirm\?[^"]+)"')
 
 
 async def _bookable_slot(client: httpx.AsyncClient, slug: str) -> dict[str, str]:
-    """Находит первый доступный слот в ближайших двух неделях."""
-    for offset in range(1, 15):
+    """Находит первый доступный слот внутри Окна записи, пропустив сегодня."""
+    for offset in range(1, 14):
         day = (date.today() + timedelta(days=offset)).isoformat()
         response = await client.get("/book/calendar", params={"event_type": slug, "date": day})
         assert response.status_code == 200
@@ -21,7 +21,7 @@ async def _bookable_slot(client: httpx.AsyncClient, slug: str) -> dict[str, str]
         if match:
             query = parse_qs(urlparse(match.group(1)).query)
             return {key: values[0] for key, values in query.items()}
-    raise AssertionError("Не нашли свободный слот в ближайших 14 днях")
+    raise AssertionError("Не нашли свободный слот в Окне записи")
 
 
 async def _book(client: httpx.AsyncClient, slug: str, *, name: str, email: str):

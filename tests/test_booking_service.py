@@ -27,12 +27,12 @@ async def _first_free_slot(session, slug: str):
 
     # стартуем с завтрашнего дня: сегодня слоты могут «сгореть» из-за SLOT_LEAD_MINUTES
     start = today_local(settings.timezone)
-    for offset in range(1, 16):
+    for offset in range(1, settings.booking_horizon_days):
         day = start + timedelta(days=offset)
         slots = await free_slots(session, event_type, day)
         if slots:
             return event_type, day, slots
-    raise AssertionError("Нет свободных слотов в ближайших 15 днях")
+    raise AssertionError("Нет свободных слотов в Окне записи")
 
 
 async def test_service_creates_a_booking_and_frees_the_slot(session) -> None:
@@ -111,7 +111,9 @@ async def test_upcoming_bookings_are_sorted_and_limit_the_past(session) -> None:
 async def test_next_available_day_respects_availability_rules(session) -> None:
     settings = get_settings()
     day = next_available_day(
-        today_local(settings.timezone), await load_rules(session), horizon_days=60
+        today_local(settings.timezone),
+        await load_rules(session),
+        horizon_days=settings.booking_horizon_days,
     )
 
     assert day is not None

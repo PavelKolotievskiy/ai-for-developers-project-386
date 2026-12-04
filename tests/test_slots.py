@@ -15,6 +15,8 @@ from app.services.slots import (
 )
 
 OPTIONS = SlotOptions(step_minutes=5, lead_minutes=30)
+# Окно записи по умолчанию: сегодняшний день и 13 следующих.
+HORIZON_DAYS = 14
 
 
 def _rules(starts_at: time, ends_at: time, weekdays: range = range(5)) -> list[Rule]:
@@ -25,6 +27,8 @@ def _rules(starts_at: time, ends_at: time, weekdays: range = range(5)) -> list[R
 MORNING_RULES = _rules(time(9, 0), time(12, 0), weekdays=range(0, 1))
 # будни 09:00–12:00 и 14:00–18:00
 WORKDAY_RULES = _rules(time(9, 0), time(12, 0)) + _rules(time(14, 0), time(18, 0))
+# любой день недели 09:00–12:00
+EVERYDAY_RULES = _rules(time(9, 0), time(12, 0), weekdays=range(7))
 
 MONDAY = date(2026, 12, 7)
 SATURDAY = date(2026, 12, 5)
@@ -39,6 +43,7 @@ def _slots(
     bookings: list[Span] | None = None,
     tz: ZoneInfo = ZoneInfo("UTC"),
     now: datetime = NOW,
+    horizon_days: int = HORIZON_DAYS,
 ) -> list:
     return find_free_slots(
         day=day,
@@ -48,6 +53,7 @@ def _slots(
         bookings=bookings or [],
         options=OPTIONS,
         now=now,
+        horizon_days=horizon_days,
     )
 
 
@@ -101,12 +107,21 @@ def test_no_slots_on_a_day_without_availability() -> None:
     assert _slots(day=SATURDAY) == []
 
 
-def test_no_slots_beyond_the_booking_horizon() -> None:
-    assert _slots(day=MONDAY + timedelta(days=61)) == []
+def test_slots_stop_at_the_last_day_of_the_window() -> None:
+    """Окно записи начинается сегодня включительно: 13-й день открыт, 14-й — нет."""
+    # правила на все дни недели, чтобы граница не зависела от выходных
+    assert _slots(day=MONDAY + timedelta(days=HORIZON_DAYS - 1), rules=EVERYDAY_RULES)
+    assert _slots(day=MONDAY + timedelta(days=HORIZON_DAYS), rules=EVERYDAY_RULES) == []
 
 
 def test_next_available_day_skips_the_weekend() -> None:
-    assert next_available_day(SATURDAY, WORKDAY_RULES) == MONDAY
+    assert next_available_day(SATURDAY, WORKDAY_RULES, horizon_days=HORIZON_DAYS) == MONDAY
+
+
+def test_next_available_day_stops_at_the_edge_of_the_window() -> None:
+    """Горизонт 14 — это смещения 0..13: за последним днём окна дня уже нет."""
+    assert next_available_day(SATURDAY, MORNING_RULES, horizon_days=3) == MONDAY
+    assert next_available_day(SATURDAY, MORNING_RULES, horizon_days=2) is None
 
 
 def test_workday_is_resolved_in_the_owner_timezone() -> None:

@@ -11,7 +11,7 @@ class Settings(BaseSettings):
 
     slot_step_minutes: int = 5
     slot_lead_minutes: int = 30
-    booking_horizon_days: int = 60
+    booking_horizon_days: int = 14
 
     auto_migrate: bool = True
     debug: bool = False
