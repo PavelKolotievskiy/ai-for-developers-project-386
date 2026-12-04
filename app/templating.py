@@ -20,6 +20,7 @@ URLS = {
     "calendar": "/book/calendar",
     "confirm": "/book/confirm",
     "events": "/events",
+    "owner_bookings": "/owner/bookings",
 }
 
 templates.env.globals["urls"] = URLS

@@ -16,6 +16,18 @@ class Settings(BaseSettings):
     auto_migrate: bool = True
     debug: bool = False
 
+    # Общая пара Владельца (ADR-0002): пока оба значения не заданы в окружении,
+    # раздела Владельца нет — его пути отвечают 404, а не предлагают вход.
+    owner_username: str | None = None
+    owner_password: str | None = None
+
+    @property
+    def owner_pair(self) -> tuple[str, str] | None:
+        """Пара логин/пароль Владельца или None, если она не задана в окружении."""
+        if self.owner_username and self.owner_password:
+            return self.owner_username, self.owner_password
+        return None
+
 
 @lru_cache
 def get_settings() -> Settings:

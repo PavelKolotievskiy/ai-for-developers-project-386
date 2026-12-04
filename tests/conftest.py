@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -22,6 +23,14 @@ os.environ["SLOT_STEP_MINUTES"] = "5"
 os.environ["SLOT_LEAD_MINUTES"] = "30"
 os.environ["BOOKING_HORIZON_DAYS"] = "14"
 os.environ["AUTO_MIGRATE"] = "true"
+
+# Раздел Владельца закрыт общей парой из окружения (ADR-0002). По умолчанию пары нет
+# (пустые значения = «раздела нет»), чтобы тесты гостевой части не зависели от .env
+# разработчика. Помощники owner_credentials/owner_client включают раздел явно.
+OWNER_USERNAME = "owner-test"
+OWNER_PASSWORD = "shared-secret-pair"
+os.environ["OWNER_USERNAME"] = ""
+os.environ["OWNER_PASSWORD"] = ""
 
 from app.config import get_settings  # noqa: E402
 from app.db import create_engine  # noqa: E402
@@ -84,6 +93,72 @@ async def client(schema: None) -> AsyncIterator[httpx.AsyncClient]:
             transport=transport, base_url="http://testserver", follow_redirects=True
         ) as http_client:
             yield http_client
+
+
+@contextmanager
+def _owner_pair(username: str | None, password: str | None) -> Iterator[None]:
+    """Ставит пару Владельца в окружение и сбрасывает кэш настроек; после блока — как было.
+
+    `get_settings()` кэширован `lru_cache`, поэтому без `cache_clear()` приложение
+    продолжило бы видеть настройки предыдущего теста.
+    """
+    keys = ("OWNER_USERNAME", "OWNER_PASSWORD")
+    saved = {key: os.environ.get(key) for key in keys}
+    for key, value in zip(keys, (username, password), strict=True):
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        get_settings.cache_clear()
+
+
+@pytest.fixture
+def owner_credentials() -> Iterator[tuple[str, str]]:
+    """Пара Владельца задана в окружении; после теста окружение и кэш — как были."""
+    with _owner_pair(OWNER_USERNAME, OWNER_PASSWORD):
+        yield OWNER_USERNAME, OWNER_PASSWORD
+
+
+@pytest.fixture
+def owner_pair_absent() -> Iterator[None]:
+    """Пары Владельца в окружении нет: раздел должен отсутствовать (404)."""
+    with _owner_pair(None, None):
+        yield
+
+
+@pytest.fixture
+async def owner_client(
+    client: httpx.AsyncClient, owner_credentials: tuple[str, str]
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Помощник раздела Владельца: второй клиент того же приложения с HTTP Basic.
+
+    `client` остаётся гостевым (без учётных данных), поэтому один тест может сравнивать
+    открытую часть сервиса с разделом Владельца.
+    """
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+        follow_redirects=True,
+        auth=httpx.BasicAuth(*owner_credentials),
+    ) as owner_http:
+        yield owner_http
+
+
+@pytest.fixture
+async def client_without_owner_pair(
+    client: httpx.AsyncClient, owner_pair_absent: None
+) -> httpx.AsyncClient:
+    """Гостевой клиент, когда пара Владельца НЕ задана: раздела Владельца нет."""
+    return client
 
 
 @pytest.fixture
