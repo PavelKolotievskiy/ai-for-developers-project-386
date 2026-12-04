@@ -15,6 +15,7 @@
           <th>Длительность</th>
           <th>Гость</th>
           <th>Email</th>
+          <th>Комментарий</th>
         </tr>
       </thead>
       <tbody>
@@ -32,6 +33,7 @@
             <td>{{ booking.duration_minutes | duration }}</td>
             <td>{{ booking.guest_name }}</td>
             <td>{{ booking.guest_email }}</td>
+            <td>{{ booking.guest_comment or "—" }}</td>
           </tr>
         {% endfor %}
       </tbody>

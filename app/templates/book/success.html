@@ -12,6 +12,9 @@
     </p>
     <p>{{ booking.event_type.label }} · часовой пояс {{ timezone }}</p>
     <p class="muted">{{ booking.guest_name }}, {{ booking.guest_email }}</p>
+    {% if booking.guest_comment %}
+      <p class="muted">Ваш комментарий: {{ booking.guest_comment }}</p>
+    {% endif %}
   </div>
 
   <p>

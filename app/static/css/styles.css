@@ -211,7 +211,8 @@ label {
   color: var(--muted);
 }
 
-input {
+input,
+textarea {
   display: block;
   width: 100%;
   margin-top: 4px;
@@ -223,7 +224,13 @@ input {
   background: var(--surface);
 }
 
-input:focus {
+textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+input:focus,
+textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

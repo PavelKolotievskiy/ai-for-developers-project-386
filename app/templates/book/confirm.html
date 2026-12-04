@@ -47,6 +47,15 @@
           placeholder="you@example.com"
         />
       </label>
+      <label>
+        Комментарий (необязательно)
+        <textarea
+          name="guest_comment"
+          rows="3"
+          maxlength="500"
+          placeholder="Например: что вы хотите обсудить — до 500 знаков"
+        >{{ form_comment }}</textarea>
+      </label>
 
       <button class="button button-primary button-large" type="submit">Подтвердить запись</button>
     </form>

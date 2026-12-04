@@ -163,16 +163,23 @@ async def create_booking(
     starts_at: datetime,
     guest_name: str,
     guest_email: str,
+    guest_comment: str | None = None,
     now: datetime | None = None,
 ) -> Booking:
-    """Создаёт запись. `now` — момент проверки слота, по умолчанию настоящие часы."""
+    """Создаёт запись. `now` — момент проверки слота, по умолчанию настоящие часы.
+
+    `guest_comment` — необязательный комментарий Гостя: пустой текст становится None,
+    чтобы «без комментария» и «пустая строка» были одним состоянием.
+    """
     slot = await ensure_slot_free(session, event_type, starts_at, now=now)
+    comment = (guest_comment or "").strip()
     booking = Booking(
         event_type_id=event_type.id,
         starts_at=slot.starts_at,
         ends_at=slot.ends_at,
         guest_name=guest_name.strip(),
         guest_email=guest_email.strip().lower(),
+        guest_comment=comment or None,
         status=STATUS_CONFIRMED,
     )
     session.add(booking)

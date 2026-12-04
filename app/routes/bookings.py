@@ -33,6 +33,7 @@ FIELD_LABELS = {
     "starts_at": "Дата и время",
     "guest_name": "Имя",
     "guest_email": "Email",
+    "guest_comment": "Комментарий",
 }
 
 ContextDep = Annotated[dict, Depends(page_context)]
@@ -52,6 +53,7 @@ async def _confirm_error(
     *,
     guest_name: str = "",
     guest_email: str = "",
+    guest_comment: str | None = None,
 ) -> HTMLResponse:
     return render(
         request,
@@ -63,6 +65,7 @@ async def _confirm_error(
             "errors": [message],
             "form_name": guest_name,
             "form_email": guest_email,
+            "form_comment": guest_comment or "",
         },
         status_code=status_code,
     )
@@ -184,6 +187,7 @@ async def confirm_page(
             "errors": [],
             "form_name": "",
             "form_email": "",
+            "form_comment": "",
         },
     )
 
@@ -197,6 +201,7 @@ async def create_booking_page(
     guest_email: Annotated[str, Form()],
     ctx: ContextDep,
     session: SessionDep,
+    guest_comment: Annotated[str | None, Form()] = None,
 ) -> HTMLResponse:
     """Шаг 4: сохраняем запись и показываем подтверждение."""
     settings = get_settings()
@@ -208,6 +213,7 @@ async def create_booking_page(
                 "starts_at": starts_at,
                 "guest_name": guest_name,
                 "guest_email": guest_email,
+                "guest_comment": guest_comment,
             }
         )
     except ValidationError as error:
@@ -222,6 +228,7 @@ async def create_booking_page(
                 "errors": [_humanize(item) for item in error.errors()],
                 "form_name": guest_name,
                 "form_email": guest_email,
+                "form_comment": guest_comment or "",
             },
             status_code=422,
         )
@@ -239,6 +246,7 @@ async def create_booking_page(
             starts_at=parse_utc(payload.starts_at, settings.timezone),
             guest_name=payload.guest_name,
             guest_email=payload.guest_email,
+            guest_comment=payload.guest_comment,
             now=ctx["now"],
         )
     except (BookingError, ValueError) as error:
@@ -251,6 +259,7 @@ async def create_booking_page(
             409,
             guest_name=guest_name,
             guest_email=guest_email,
+            guest_comment=guest_comment,
         )
 
     return RedirectResponse(url=f"/book/{booking.id}", status_code=303)

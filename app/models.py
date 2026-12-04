@@ -130,6 +130,8 @@ class Booking(Base):
     ends_at: Mapped[datetime] = mapped_column(UTCDateTime())
     guest_name: Mapped[str] = mapped_column(String(120))
     guest_email: Mapped[str] = mapped_column(String(255), index=True)
+    # Необязательный комментарий Гостя (до 500 знаков): его видит только Владелец.
+    guest_comment: Mapped[str | None] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(20), default=STATUS_CONFIRMED, index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
