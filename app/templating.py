@@ -21,6 +21,7 @@ URLS = {
     "confirm": "/book/confirm",
     "owner": "/owner",
     "owner_bookings": "/owner/bookings",
+    "owner_formats": "/owner/formats",
 }
 
 templates.env.globals["urls"] = URLS

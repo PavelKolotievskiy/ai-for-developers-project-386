@@ -1,4 +1,10 @@
-from .availability import AvailabilityWindow, FreeMoment, nearest_free_time, summarize_rules
+from .availability import (
+    AvailabilityWindow,
+    FreeMoment,
+    longest_window_minutes,
+    nearest_free_time,
+    summarize_rules,
+)
 from .bookings import (
     BookingError,
     SlotUnavailableError,
@@ -14,19 +20,28 @@ from .bookings import (
     spans_in_range,
     upcoming_bookings,
 )
+from .formats import (
+    FormatError,
+    SlugAlreadyUsedError,
+    create_event_type,
+    slug_is_taken,
+)
 from .slots import Rule, Slot, SlotOptions, Span, find_free_slots, next_available_day
 
 __all__ = [
     "AvailabilityWindow",
     "BookingError",
+    "FormatError",
     "FreeMoment",
     "Rule",
     "Slot",
     "SlotOptions",
     "SlotUnavailableError",
+    "SlugAlreadyUsedError",
     "Span",
     "UnknownEventTypeError",
     "create_booking",
+    "create_event_type",
     "ensure_slot_free",
     "find_free_slots",
     "free_slots",
@@ -34,9 +49,11 @@ __all__ = [
     "get_event_type",
     "list_event_types",
     "load_rules",
+    "longest_window_minutes",
     "nearest_free_time",
     "next_available_day",
     "slot_options",
+    "slug_is_taken",
     "spans_in_range",
     "summarize_rules",
     "upcoming_bookings",

@@ -322,3 +322,37 @@ textarea:focus {
   text-transform: uppercase;
 }
 
+/* Предупреждение раздела Владельца: это не отказ, сохранённое значение на месте. */
+.notice {
+  padding: 14px 16px;
+  margin-top: 18px;
+  border: 1px solid #e3c483;
+  border-radius: var(--radius);
+  background: #fdf5e6;
+}
+
+.notice h2 {
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+
+.notice ul {
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+
+.row-warning {
+  background: #fdf5e6;
+}
+
+.flag {
+  display: block;
+  margin-top: 4px;
+  color: #8a5a10;
+  font-size: 13px;
+}
+
+.format-form {
+  margin-top: 28px;
+}
+

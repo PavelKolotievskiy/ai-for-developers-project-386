@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,9 +11,15 @@ from ..config import get_settings
 from ..models import EventType
 from ..time_utils import get_timezone, now_utc, to_utc
 from .bookings import load_rules, slot_options, spans_in_range
-from .slots import Rule, Slot, find_free_slots
+from .slots import Rule, Slot, find_free_slots, windows_for_day
 
-__all__ = ["AvailabilityWindow", "FreeMoment", "nearest_free_time", "summarize_rules"]
+__all__ = [
+    "AvailabilityWindow",
+    "FreeMoment",
+    "longest_window_minutes",
+    "nearest_free_time",
+    "summarize_rules",
+]
 
 WEEKDAY_SHORT = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 
@@ -77,6 +83,29 @@ def _run_label(first: int, last: int) -> str:
     if first == last:
         return WEEKDAY_SHORT[first]
     return f"{WEEKDAY_SHORT[first]}–{WEEKDAY_SHORT[last]}"
+
+
+async def longest_window_minutes(session: AsyncSession, *, first_day: date) -> int:
+    """Длина самого длинного Окна доступности недели — предел длительности Формата.
+
+    Формат длиннее этого предела не попадёт ни в одно Окно доступности ни в один день:
+    Свободного времени у него не будет никогда. Раздел Владельца считает предел по
+    тем же правилам доступности, что и календарь Гостя (`windows_for_day`), и предупреждает
+    Владельца заранее. Неделя начинается с `first_day` и потому закрывает все семь дней.
+    """
+    rules = await load_rules(session)
+    if not rules:
+        return 0
+
+    tz = get_timezone(get_settings().timezone)
+    return max(
+        (
+            window.duration_minutes
+            for offset in range(7)
+            for window in windows_for_day(first_day + timedelta(days=offset), rules, tz)
+        ),
+        default=0,
+    )
 
 
 async def nearest_free_time(
