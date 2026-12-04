@@ -19,7 +19,13 @@
         {{ slot.starts_at | local_date }} ({{ slot.starts_at | local_weekday }})
         <strong>{{ slot.starts_at | local_time }}–{{ slot.ends_at | local_time }}</strong>
       </p>
-      <p class="muted">{{ selected_type.label }} · часовой пояс {{ timezone }}</p>
+      <p class="muted">
+        {{ selected_type.label }} · {{ selected_type.duration_minutes | duration }} ·
+        часовой пояс {{ timezone }}
+      </p>
+      {% if selected_type.description %}
+        <p class="muted">{{ selected_type.description }}</p>
+      {% endif %}
     </div>
 
     <form class="form" method="post" action="{{ urls.booking }}">

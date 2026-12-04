@@ -87,6 +87,8 @@ class EventType(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     slug: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     label: Mapped[str] = mapped_column(String(120))
+    # Описание для витрины Гостя: до 500 знаков, объясняет, для чего формат.
+    description: Mapped[str | None] = mapped_column(String(500))
     duration_minutes: Mapped[int] = mapped_column(Integer)
 
     def __repr__(self) -> str:  # pragma: no cover - для отладки
