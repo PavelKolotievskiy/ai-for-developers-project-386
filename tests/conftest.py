@@ -20,7 +20,7 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL or f"sqlite+aiosqlite:///{TEST_DB
 os.environ["TIMEZONE"] = "UTC"
 os.environ["SLOT_STEP_MINUTES"] = "5"
 os.environ["SLOT_LEAD_MINUTES"] = "30"
-os.environ["BOOKING_HORIZON_DAYS"] = "60"
+os.environ["BOOKING_HORIZON_DAYS"] = "14"
 os.environ["AUTO_MIGRATE"] = "true"
 
 from app.config import get_settings  # noqa: E402

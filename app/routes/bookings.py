@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Path, Query, Request
@@ -23,7 +23,7 @@ from ..services import (
     next_available_day,
 )
 from ..templating import render
-from ..time_utils import parse_date, parse_utc
+from ..time_utils import parse_date, parse_utc, weekday_name
 from .pages import SessionDep, page_context
 
 router = APIRouter(prefix="/book")
@@ -95,29 +95,47 @@ async def calendar_page(
 
     rules = await load_rules(session)
     min_date = ctx["today"]
-    max_date = min_date + timedelta(days=settings.booking_horizon_days)
+    # Окно записи начинается сегодня включительно: горизонт 14 — это сегодня и 13 следующих дней.
+    max_date = min_date + timedelta(days=settings.booking_horizon_days - 1)
     error: str | None = None
+
+    def nearest_open_day(start: date) -> date | None:
+        """Ближайший день приёма не позже границы окна записи."""
+        horizon_days = max_date.toordinal() - start.toordinal() + 1
+        if horizon_days < 1:
+            return None
+        return next_available_day(start, rules, horizon_days=horizon_days)
 
     if date_value:
         try:
             selected_date = parse_date(date_value)
         except ValueError:
-            selected_date, error = min_date, "Некорректная дата — показываем ближайшую."
+            selected_date, error = min_date, "Некорректная дата — показываем ближайшую подходящую."
     else:
-        selected_date = (
-            next_available_day(min_date, rules, horizon_days=settings.booking_horizon_days)
-            or min_date
-        )
+        selected_date = nearest_open_day(min_date) or min_date
 
     if selected_date < min_date:
-        selected_date, error = min_date, "Эта дата уже прошла — показываем ближайшую."
+        selected_date = nearest_open_day(min_date) or min_date
+        error = (
+            f"Эта дата уже прошла — показываем ближайшую подходящую дату в окне записи: "
+            f"{selected_date} ({weekday_name(selected_date)})."
+        )
     elif selected_date > max_date:
-        selected_date, error = (
-            max_date,
-            f"Записаться можно не дальше, чем за {settings.booking_horizon_days} дней.",
+        error = (
+            f"Окно записи — ближайшие {settings.booking_horizon_days} календарных дней, "
+            f"до {max_date} включительно. Эта дата уже за его границей."
         )
 
     slots = await free_slots(session, selected_type, selected_date)
+    if not slots:
+        # Выходной или день вне часов приёма: подсказываем ближайший день внутри окна записи.
+        nearest = nearest_open_day(selected_date + timedelta(days=1))
+        if nearest is not None:
+            hint = (
+                f"На {selected_date} ({weekday_name(selected_date)}) свободного времени нет. "
+                f"Ближайшая дата в окне записи — {nearest} ({weekday_name(nearest)})."
+            )
+            error = f"{error} {hint}" if error else hint
     return render(
         request,
         "book/calendar.html",

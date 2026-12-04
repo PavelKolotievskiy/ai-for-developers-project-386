@@ -15,9 +15,6 @@ from .slots import Rule, Slot, find_free_slots
 
 __all__ = ["AvailabilityWindow", "FreeMoment", "nearest_free_time", "summarize_rules"]
 
-# Витрине главной страницы не нужно искать свободное время на весь горизонт записи.
-NEAREST_LOOKAHEAD_DAYS = 14
-
 WEEKDAY_SHORT = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 
 
@@ -87,11 +84,12 @@ async def nearest_free_time(
     event_types: Sequence[EventType],
     *,
     moment: datetime | None = None,
-    lookahead_days: int = NEAREST_LOOKAHEAD_DAYS,
 ) -> FreeMoment | None:
-    """Ближайший свободный момент по всем форматам звонка сразу.
+    """Ближайший свободный момент в Окне записи по всем форматам звонка сразу.
 
-    Самый ранний старт; если в него помещаются оба формата — более короткий.
+    Границу поиска задаёт тот же горизонт записи, что и календарь с расчётом
+    Свободного времени. Самый ранний старт; если в него помещаются оба формата —
+    более короткий.
     """
     if not event_types:
         return None
@@ -104,7 +102,7 @@ async def nearest_free_time(
 
     now = to_utc(moment) if moment is not None else now_utc()
     first_day = now.astimezone(tz).date()
-    last_day = first_day + timedelta(days=min(settings.booking_horizon_days, lookahead_days))
+    last_day = first_day + timedelta(days=settings.booking_horizon_days - 1)
     spans = await spans_in_range(session, first_day, last_day)
     options = slot_options(settings)
     ordered_types = sorted(event_types, key=lambda event_type: event_type.duration_minutes)
