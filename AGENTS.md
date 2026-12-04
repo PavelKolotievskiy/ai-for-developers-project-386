@@ -65,3 +65,20 @@ mise exec -- python -m pytest tests/test_slots.py::test_name # один тест
 
 Локальная разработка без Docker: `DATABASE_URL=sqlite+aiosqlite:///dev.db` (файл `dev.db`
 в `.gitignore`, может содержать тестовые записи).
+
+## Agent skills
+
+### Issue tracker
+
+Задачи и спецификации живут в GitHub Issues этого репозитория, все операции — через `gh` CLI.
+See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Пять канонических ролей, имя лейбла = имя роли: `needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Один контекст: `GLOSSARY.md` и `docs/adr/` в корне (создаются лениво скиллом domain-modeling).
+See `docs/agents/domain.md`.
