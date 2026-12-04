@@ -29,7 +29,7 @@ from .pages import SessionDep, page_context
 router = APIRouter(prefix="/book")
 
 FIELD_LABELS = {
-    "event_type": "Тип события",
+    "event_type": "Формат звонка",
     "starts_at": "Дата и время",
     "guest_name": "Имя",
     "guest_email": "Email",
@@ -70,7 +70,7 @@ async def _confirm_error(
 
 @router.get("", response_class=HTMLResponse)
 async def choose_type(request: Request, ctx: ContextDep) -> HTMLResponse:
-    """Шаг 1: выбор типа встречи — 15 или 30 минут."""
+    """Шаг 1: выбор формата звонка — 15 или 30 минут."""
     return render(request, "book/type.html", ctx)
 
 
@@ -82,14 +82,14 @@ async def calendar_page(
     session: SessionDep,
     date_value: Annotated[str | None, Query(alias="date")] = None,
 ) -> HTMLResponse:
-    """Шаг 2: календарь свободных слотов выбранного дня."""
+    """Шаг 2: календарь свободного времени выбранного дня."""
     settings = get_settings()
     selected_type = await get_event_type(session, event_type)
     if selected_type is None:
         return render(
             request,
             "book/type.html",
-            {**ctx, "error": "Неизвестный тип события. Выберите один из предложенных."},
+            {**ctx, "error": "Неизвестный формат звонка. Выберите один из предложенных."},
             status_code=404,
         )
 
@@ -141,17 +141,19 @@ async def confirm_page(
     ctx: ContextDep,
     session: SessionDep,
 ) -> HTMLResponse:
-    """Шаг 3: подтверждение выбранного слота."""
+    """Шаг 3: подтверждение выбранного времени."""
     settings = get_settings()
     selected_type = await get_event_type(session, event_type)
     if selected_type is None:
-        return render(request, "book/type.html", {**ctx, "error": "Неизвестный тип события."}, 404)
+        return render(
+            request, "book/type.html", {**ctx, "error": "Неизвестный формат звонка."}, 404
+        )
 
     try:
         slot_start = parse_utc(starts_at, settings.timezone)
         slot = await ensure_slot_free(session, selected_type, slot_start)
     except (SlotUnavailableError, ValueError) as error:
-        message = str(error) if not isinstance(error, ValueError) else "Некорректное время слота."
+        message = str(error) if not isinstance(error, ValueError) else "Некорректное время."
         return await _confirm_error(request, ctx, selected_type, message, 409)
 
     return render(
@@ -208,7 +210,9 @@ async def create_booking_page(
 
     selected_type = await get_event_type(session, payload.event_type)
     if selected_type is None:
-        return render(request, "book/type.html", {**ctx, "error": "Неизвестный тип события."}, 404)
+        return render(
+            request, "book/type.html", {**ctx, "error": "Неизвестный формат звонка."}, 404
+        )
 
     try:
         booking = await create_booking(

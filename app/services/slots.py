@@ -82,7 +82,7 @@ def windows_for_day(day: date, rules: Sequence[Rule], tz: ZoneInfo) -> list[DayW
 def next_available_day(
     start: date, rules: Sequence[Rule], *, horizon_days: int = 60
 ) -> date | None:
-    """Ближайший день, в который владелец вообще принимает встречи."""
+    """Ближайший день, в который владелец принимает звонки."""
     weekdays = {rule.weekday for rule in rules}
     if not weekdays:
         return None

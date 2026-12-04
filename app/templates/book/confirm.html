@@ -45,7 +45,7 @@
       <button class="button button-primary button-large" type="submit">Подтвердить запись</button>
     </form>
   {% else %}
-    <p class="muted">Слот не выбран или уже недоступен.</p>
+    <p class="muted">Время не выбрано или уже недоступно.</p>
     {% if selected_type %}
       <p>
         <a class="button button-primary" href="{{ urls.calendar }}?event_type={{ selected_type.slug }}">

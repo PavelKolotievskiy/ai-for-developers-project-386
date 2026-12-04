@@ -12,7 +12,7 @@
       <a class="brand" href="{{ urls.home }}">Календарь&nbsp;звонков</a>
       <nav class="menu">
         <a class="button button-primary" href="{{ urls.booking }}">Записаться</a>
-        <a class="button" href="{{ urls.events }}">Предстоящие события</a>
+        <a class="button" href="{{ urls.events }}">Ближайшие записи</a>
       </nav>
     </header>
 
@@ -22,11 +22,6 @@
       {% endif %}
       {% block content %}{% endblock %}
     </main>
-
-    <section class="upcoming">
-      <h2>Ближайшие записи</h2>
-      {% include "_upcoming.html" %}
-    </section>
 
     <footer class="site-footer">
       Учебный проект Хекслета · FastAPI · SQLAlchemy · PostgreSQL

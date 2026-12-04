@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 
-{% block title %}Свободные слоты · Календарь звонков{% endblock %}
+{% block title %}Дата и время · Календарь звонков{% endblock %}
 
 {% block content %}
   <h1>Шаг 2. Дата и время</h1>
   <p class="lead">
-    {{ selected_type.label }} · свободные слоты показаны в часовом поясе {{ timezone }}
+    {{ selected_type.label }} · свободное время показано в часовом поясе {{ timezone }}
   </p>
 
   <form class="date-form" method="get" action="{{ urls.calendar }}">
@@ -20,11 +20,16 @@
         max="{{ max_date }}"
       />
     </label>
-    <button class="button" type="submit">Показать слоты</button>
+    <button class="button" type="submit">Показать свободное время</button>
   </form>
 
   <p class="muted">
-    {{ selected_date }} ({{ selected_date | weekday }}) — свободных слотов: {{ slots | length }}
+    {% set count = slots | length %}
+    {{ selected_date }} ({{ selected_date | weekday }}) — свободного времени:
+    {%- if count == 1 %} 1 вариант
+    {%- elif 2 <= count <= 4 %} {{ count }} варианта
+    {%- else %} {{ count }} вариантов
+    {%- endif %}
   </p>
 
   {% if slots %}
@@ -40,7 +45,7 @@
       {% endfor %}
     </div>
   {% else %}
-    <p class="muted">На этот день свободных слотов нет. Попробуйте другую дату.</p>
+    <p class="muted">На этот день свободного времени нет. Попробуйте другую дату.</p>
   {% endif %}
 
   <ol class="progress">

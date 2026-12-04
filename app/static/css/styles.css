@@ -59,12 +59,6 @@ a:hover {
   padding: 28px 24px 8px;
 }
 
-.upcoming {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 8px 24px 40px;
-}
-
 .site-footer {
   padding: 20px 24px 32px;
   color: var(--muted);
@@ -126,7 +120,9 @@ h2 {
 }
 
 .cards,
-.steps {
+.steps,
+.free-time,
+.windows {
   margin-top: 28px;
 }
 
@@ -306,34 +302,3 @@ input:focus {
   text-transform: uppercase;
 }
 
-.event-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.event-list li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.tag {
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: #eef3fe;
-  color: var(--accent-dark);
-  font-size: 13px;
-}
-
-.guest {
-  margin-left: auto;
-  font-weight: 600;
-}

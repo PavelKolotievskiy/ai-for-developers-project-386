@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..config import get_settings
+from ..models import EventType
+from ..time_utils import get_timezone, now_utc, to_utc
+from .bookings import load_rules, slot_options, spans_in_range
+from .slots import Rule, Slot, find_free_slots
+
+__all__ = ["AvailabilityWindow", "FreeMoment", "nearest_free_time", "summarize_rules"]
+
+# Витрине главной страницы не нужно искать свободное время на весь горизонт записи.
+NEAREST_LOOKAHEAD_DAYS = 14
+
+WEEKDAY_SHORT = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
+
+
+@dataclass(frozen=True, slots=True)
+class AvailabilityWindow:
+    """Одинаковые окна доступности, свёрнутые в диапазон дней недели."""
+
+    days: str
+    starts_at: time
+    ends_at: time
+
+    @property
+    def label(self) -> str:
+        return f"{self.starts_at:%H:%M}–{self.ends_at:%H:%M}"
+
+
+@dataclass(frozen=True, slots=True)
+class FreeMoment:
+    """Ближайший свободный момент и формат звонка, который в него помещается."""
+
+    day: str
+    slot: Slot
+    event_type: EventType
+
+
+def summarize_rules(rules: Sequence[Rule]) -> list[AvailabilityWindow]:
+    """Превращает правила доступности в «пн–пт, 09:00–12:00»-подобные окна."""
+    days_by_time: dict[tuple[time, time], set[int]] = {}
+    for rule in rules:
+        days_by_time.setdefault((rule.starts_at, rule.ends_at), set()).add(rule.weekday)
+
+    windows = [
+        AvailabilityWindow(
+            days=_days_label(weekdays),
+            starts_at=starts_at,
+            ends_at=ends_at,
+        )
+        for (starts_at, ends_at), weekdays in days_by_time.items()
+        if weekdays
+    ]
+    return sorted(windows, key=lambda window: (window.starts_at, window.ends_at, window.days))
+
+
+def _days_label(weekdays: set[int]) -> str:
+    """Непрерывный ряд дней — «пн–пт», разрозненные — «пн, ср»."""
+    ordered = sorted(weekdays)
+    parts: list[str] = []
+    run_start = previous = ordered[0]
+    for weekday in ordered[1:]:
+        if weekday == previous + 1:
+            previous = weekday
+            continue
+        parts.append(_run_label(run_start, previous))
+        run_start = previous = weekday
+    parts.append(_run_label(run_start, previous))
+    return ", ".join(parts)
+
+
+def _run_label(first: int, last: int) -> str:
+    if first == last:
+        return WEEKDAY_SHORT[first]
+    return f"{WEEKDAY_SHORT[first]}–{WEEKDAY_SHORT[last]}"
+
+
+async def nearest_free_time(
+    session: AsyncSession,
+    event_types: Sequence[EventType],
+    *,
+    moment: datetime | None = None,
+    lookahead_days: int = NEAREST_LOOKAHEAD_DAYS,
+) -> FreeMoment | None:
+    """Ближайший свободный момент по всем форматам звонка сразу.
+
+    Самый ранний старт; если в него помещаются оба формата — более короткий.
+    """
+    if not event_types:
+        return None
+
+    settings = get_settings()
+    tz: ZoneInfo = get_timezone(settings.timezone)
+    rules = await load_rules(session)
+    if not rules:
+        return None
+
+    now = to_utc(moment) if moment is not None else now_utc()
+    first_day = now.astimezone(tz).date()
+    last_day = first_day + timedelta(days=min(settings.booking_horizon_days, lookahead_days))
+    spans = await spans_in_range(session, first_day, last_day)
+    options = slot_options(settings)
+    ordered_types = sorted(event_types, key=lambda event_type: event_type.duration_minutes)
+
+    day = first_day
+    while day <= last_day:
+        for event_type in ordered_types:
+            slots = find_free_slots(
+                day=day,
+                rules=rules,
+                duration_minutes=event_type.duration_minutes,
+                tz=tz,
+                bookings=spans,
+                options=options,
+                now=now,
+                horizon_days=settings.booking_horizon_days,
+            )
+            if slots:
+                return FreeMoment(day=day.isoformat(), slot=slots[0], event_type=event_type)
+        day += timedelta(days=1)
+
+    return None

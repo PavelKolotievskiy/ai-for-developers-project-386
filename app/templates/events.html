@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Предстоящие события · Календарь звонков{% endblock %}
+{% block title %}Ближайшие записи · Календарь звонков{% endblock %}
 
 {% block content %}
-  <h1>Предстоящие события</h1>
+  <h1>Ближайшие записи</h1>
 
   {% if events %}
     <table class="table">
@@ -19,7 +19,7 @@
         {% for booking in events %}
           <tr>
             <td>
-              <a href="/book/{{ booking.id }}">
+              <a href="{{ urls.booking }}/{{ booking.id }}">
                 <time datetime="{{ booking.starts_at | iso }}">
                   {{ booking.starts_at | local_date }} ({{ booking.starts_at | local_weekday }}) ·
                   {{ booking.starts_at | local_time }}–{{ booking.ends_at | local_time }}

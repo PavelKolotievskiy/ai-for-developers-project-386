@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .models import AvailabilityRule, EventType
 
 EVENT_TYPE_ROWS: list[dict] = [
-    {"slug": "meeting15", "label": "Встреча на 15 минут", "duration_minutes": 15},
-    {"slug": "meeting30", "label": "Встреча на 30 минут", "duration_minutes": 30},
+    {"slug": "meeting15", "label": "Звонок на 15 минут", "duration_minutes": 15},
+    {"slug": "meeting30", "label": "Звонок на 30 минут", "duration_minutes": 30},
 ]
 
 # Понедельник–пятница, 09:00–12:00 и 14:00–18:00 локального времени владельца

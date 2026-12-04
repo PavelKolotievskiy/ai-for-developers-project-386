@@ -45,6 +45,51 @@ async def test_landing_page_describes_the_service(client: httpx.AsyncClient) -> 
     assert 'href="/book"' in response.text
 
 
+async def test_landing_page_shows_the_nearest_free_time(client: httpx.AsyncClient) -> None:
+    response = await client.get("/")
+
+    assert response.status_code == 200
+    assert "Ближайшее свободное время" in response.text
+    # Ссылка ведёт на шаг 2 с уже выбранным форматом и датой.
+    assert "event_type=meeting" in response.text
+    assert "date=" in response.text
+
+
+async def test_landing_page_lists_availability_windows(client: httpx.AsyncClient) -> None:
+    response = await client.get("/")
+
+    assert response.status_code == 200
+    assert "пн–пт" in response.text
+    assert "09:00–12:00" in response.text
+    assert "14:00–18:00" in response.text
+
+
+async def test_landing_page_hides_other_guests_bookings(client: httpx.AsyncClient) -> None:
+    await _book(client, "meeting15", name="Олег Скрытый", email="oleg@example.com")
+
+    response = await client.get("/")
+
+    assert response.status_code == 200
+    assert "Олег Скрытый" not in response.text
+    assert 'class="upcoming"' not in response.text
+
+
+async def test_visitor_pages_drop_the_retired_vocabulary(client: httpx.AsyncClient) -> None:
+    calendar = await client.get("/book/calendar", params={"event_type": "meeting15"})
+
+    pages = [
+        (await client.get("/")).text,
+        (await client.get("/book")).text,
+        calendar.text,
+        (await client.get("/events")).text,
+    ]
+
+    for text in pages:
+        lowered = text.lower()
+        for retired in ("слот", "владелец", "встреч", "тип события", "предстоящие события"):
+            assert retired not in lowered, f"{retired!r} осталось в тексте страницы"
+
+
 async def test_type_page_lists_both_formats(client: httpx.AsyncClient) -> None:
     response = await client.get("/book")
 
@@ -57,7 +102,7 @@ async def test_calendar_rejects_unknown_event_type(client: httpx.AsyncClient) ->
     response = await client.get("/book/calendar", params={"event_type": "no-such-type"})
 
     assert response.status_code == 404
-    assert "Неизвестный тип события" in response.text
+    assert "Неизвестный формат звонка" in response.text
 
 
 async def test_calendar_warns_about_a_past_date(client: httpx.AsyncClient) -> None:
@@ -78,7 +123,7 @@ async def test_confirm_page_rejects_a_time_outside_the_grid(client: httpx.AsyncC
     )
 
     assert response.status_code == 409
-    assert "Слот не выбран" in response.text
+    assert "Время не выбрано" in response.text
 
 
 async def test_full_booking_flow(client: httpx.AsyncClient) -> None:

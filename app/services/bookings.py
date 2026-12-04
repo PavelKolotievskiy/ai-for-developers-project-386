@@ -31,12 +31,14 @@ __all__ = [
     "list_event_types",
     "load_rules",
     "next_available_day",
+    "slot_options",
+    "spans_in_range",
     "upcoming_bookings",
 ]
 
 
 class BookingError(Exception):
-    """Ошибка бронирования с готовым текстом для пользователя."""
+    """Ошибка записи с готовым текстом для пользователя."""
 
 
 class UnknownEventTypeError(BookingError):
@@ -97,30 +99,31 @@ async def get_booking(session: AsyncSession, booking_id) -> Booking | None:
     return result.scalar_one_or_none()
 
 
-async def _day_spans(session: AsyncSession, day: date, tz_name: str) -> list[Span]:
-    """Подбирает записи, которые могут пересекаться с выбранным днём."""
-    tz = get_timezone(tz_name)
-    day_start = datetime.combine(day, time.min, tzinfo=tz).astimezone(UTC)
-    day_end = datetime.combine(day, time.max, tzinfo=tz).astimezone(UTC)
+async def spans_in_range(session: AsyncSession, start_day: date, end_day: date) -> list[Span]:
+    """Записи, которые могут пересекаться с диапазоном дней владельца."""
+    settings = get_settings()
+    tz = get_timezone(settings.timezone)
+    range_start = datetime.combine(start_day, time.min, tzinfo=tz).astimezone(UTC)
+    range_end = datetime.combine(end_day, time.max, tzinfo=tz).astimezone(UTC)
     result = await session.execute(
         select(Booking.starts_at, Booking.ends_at).where(
             Booking.status == STATUS_CONFIRMED,
-            Booking.starts_at < day_end + timedelta(days=1),
-            Booking.ends_at > day_start - timedelta(days=1),
+            Booking.starts_at < range_end + timedelta(days=1),
+            Booking.ends_at > range_start - timedelta(days=1),
         )
     )
     return [Span(starts_at=starts_at, ends_at=ends_at) for starts_at, ends_at in result]
 
 
 async def free_slots(session: AsyncSession, event_type: EventType, day: date) -> list[Slot]:
-    """Свободные слоты дня для выбранного типа встречи."""
+    """Свободные слоты дня для выбранного формата звонка."""
     settings = get_settings()
     return find_free_slots(
         day=day,
         rules=await load_rules(session),
         duration_minutes=event_type.duration_minutes,
         tz=get_timezone(settings.timezone),
-        bookings=await _day_spans(session, day, settings.timezone),
+        bookings=await spans_in_range(session, day, day),
         options=slot_options(settings),
         horizon_days=settings.booking_horizon_days,
     )
@@ -135,7 +138,7 @@ async def ensure_slot_free(
     day = starts_utc.astimezone(get_timezone(settings.timezone)).date()
     slots = await free_slots(session, event_type, day)
     if not is_free(starts_utc, slots):
-        raise SlotUnavailableError("Это время уже занято или недоступно. Выберите другой слот.")
+        raise SlotUnavailableError("Это время уже занято или недоступно. Выберите другое время.")
     return next(slot for slot in slots if slot.starts_at == starts_utc)
 
 
@@ -163,7 +166,7 @@ async def create_booking(
         # Гонка двух пользователей: PostgreSQL отклоняет пересекающийся интервал.
         await session.rollback()
         raise SlotUnavailableError(
-            "Это время только что заняли. Выберите другой свободный слот."
+            "Это время только что заняли. Выберите другое свободное время."
         ) from error
     await session.refresh(booking)
     return booking
