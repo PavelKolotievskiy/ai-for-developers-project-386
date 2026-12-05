@@ -9,7 +9,8 @@ from sqlalchemy.orm import selectinload
 
 from ..config import Settings, get_settings
 from ..models import STATUS_CONFIRMED, AvailabilityRule, Booking, EventType
-from ..time_utils import UTC, get_timezone, now_utc, to_utc
+from ..time_utils import UTC, date_local, get_timezone, now_utc, to_utc
+from .booking_window import booking_window
 from .slots import (
     Rule,
     Slot,
@@ -22,6 +23,7 @@ from .slots import (
 
 __all__ = [
     "BookingError",
+    "BookingWindowError",
     "SlotUnavailableError",
     "UnknownEventTypeError",
     "create_booking",
@@ -48,6 +50,14 @@ class UnknownEventTypeError(BookingError):
 
 class SlotUnavailableError(BookingError):
     pass
+
+
+class BookingWindowError(BookingError):
+    """Начало вне Окна записи: раньше ближайшего доступного момента или позже границы.
+
+    Это не занятость: время никто не занял, оно не продаётся. Текст называет окно,
+    чтобы Гость понял, что менять — дату или время, а не искать «виноватого гостя».
+    """
 
 
 def slot_options(settings: Settings) -> SlotOptions:
@@ -185,10 +195,30 @@ async def ensure_slot_free(
     """Возвращает слот или падает с понятной ошибкой, если слота нет в продаже.
 
     `now` задаёт момент продажи: тот же шов, что у `free_slots`.
+
+    Сначала проверяется Окно записи: дата вне окна и начало раньше ближайшего
+    момента — отказ про окно, а не про занятость. Время вне окна никто не занимал,
+    и «уже занято» вело бы Гостя к пустому поиску.
     """
     settings = get_settings()
     starts_utc = to_utc(starts_at)
-    day = starts_utc.astimezone(get_timezone(settings.timezone)).date()
+    moment = to_utc(now) if now is not None else now_utc()
+    window = booking_window(now=moment, settings=settings)
+    day = date_local(starts_utc, settings.timezone)
+
+    if day not in window:
+        raise BookingWindowError(
+            f"Эта дата недоступна: она вне окна записи. Гостю открыты даты с "
+            f"{window.first_day} по {window.last_day} включительно — выберите одну из них."
+        )
+    earliest_start = moment + timedelta(minutes=settings.slot_lead_minutes)
+    if starts_utc < earliest_start:
+        raise BookingWindowError(
+            "Это время недоступно: оно раньше ближайшего начала окна записи — "
+            f"записаться можно минимум за {settings.slot_lead_minutes} минут до звонка. "
+            "Смените время в календаре."
+        )
+
     slots = await free_slots(session, event_type, day, now=now)
     if not is_free(starts_utc, slots):
         raise SlotUnavailableError("Это время уже занято или недоступно. Выберите другое время.")
@@ -216,6 +246,9 @@ async def create_booking(
         event_type_id=event_type.id,
         starts_at=slot.starts_at,
         ends_at=slot.ends_at,
+        # Подпись Записи — снимок названия Формата на момент создания: правка
+        # справочника не переписывает уже сделанные Звонки (GLOSSARY, «подпись Записи»).
+        format_label=event_type.label,
         guest_name=guest_name.strip(),
         guest_email=guest_email.strip().lower(),
         guest_comment=comment or None,

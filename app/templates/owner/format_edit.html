@@ -30,14 +30,25 @@
       сделанных Записей этого Формата не меняются.
     </p>
 
-    <form class="form" method="post" action="{{ urls.owner_formats }}/{{ edited.slug }}">
+    <form class="form" method="post" action="{{ url("owner_format", slug=edited.slug) }}">
       <label>
         Название
-        <input name="label" value="{{ form.label }}" required minlength="2" maxlength="120" />
+        <input
+          name="label"
+          value="{{ form.label }}"
+          required
+          minlength="{{ rules.label.min_length }}"
+          maxlength="{{ rules.label.max_length }}"
+        />
       </label>
       <label>
         Описание для Гостя
-        <textarea name="description" rows="3" maxlength="500" required>{{ form.description }}</textarea>
+        <textarea
+          name="description"
+          rows="3"
+          maxlength="{{ rules.description.max_length }}"
+          required
+        >{{ form.description }}</textarea>
       </label>
       <label>
         Длительность, минут
@@ -46,8 +57,8 @@
           name="duration_minutes"
           value="{{ form.duration_minutes }}"
           required
-          min="1"
-          max="480"
+          min="{{ rules.duration_minutes.min_length }}"
+          max="{{ rules.duration_minutes.max_length }}"
         />
       </label>
       <button class="button button-primary" type="submit">Сохранить Формат</button>
@@ -56,7 +67,7 @@
 
   <section class="format-form">
     <h2>Продажа Формата</h2>
-    <form class="form" method="post" action="{{ urls.owner_formats }}/{{ edited.slug }}/sale">
+    <form class="form" method="post" action="{{ url("owner_format_sale", slug=edited.slug, sale="sale") }}">
       {% if edited.is_active %}
         <button class="button" type="submit" name="on_sale" value="0">Снять с продажи</button>
       {% else %}
@@ -67,5 +78,5 @@
     </form>
   </section>
 
-  <p><a class="button" href="{{ urls.owner }}">Назад к списку Форматов</a></p>
+  <p><a class="button" href="{{ url("owner") }}">Назад к списку Форматов</a></p>
 {% endblock %}

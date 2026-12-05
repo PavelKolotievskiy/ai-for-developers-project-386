@@ -8,7 +8,7 @@
 
   <div class="card-row">
     {% for event_type in event_types %}
-      <a class="card card-link" href="{{ urls.calendar }}?event_type={{ event_type.slug }}">
+      <a class="card card-link" href="{{ url("calendar") }}?event_type={{ event_type.slug }}">
         <h3>{{ event_type.label }}</h3>
         <p class="muted">{{ event_type.duration_minutes }} минут</p>
         {% if event_type.description %}

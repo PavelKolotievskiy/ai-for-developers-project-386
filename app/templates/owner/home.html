@@ -50,8 +50,11 @@
             {% endif %}
           </td>
           <td class="row-actions">
-            <a class="button" href="{{ urls.owner_formats }}/{{ event_type.slug }}">Изменить</a>
-            <form method="post" action="{{ urls.owner_formats }}/{{ event_type.slug }}/sale">
+            <a class="button" href="{{ url("owner_format", slug=event_type.slug) }}">Изменить</a>
+            <form
+              method="post"
+              action="{{ url("owner_format_sale", slug=event_type.slug, sale="sale") }}"
+            >
               {% if event_type.is_active %}
                 <button class="button" type="submit" name="on_sale" value="0">Снять с продажи</button>
               {% else %}
@@ -92,25 +95,36 @@
     <h2>Новый Формат звонка</h2>
     <p class="muted">Slug — адрес Формата в ссылке Гостя: после создания он не меняется.</p>
 
-    <form class="form" method="post" action="{{ urls.owner_formats }}">
+    <form class="form" method="post" action="{{ url("owner_formats") }}">
       <label>
         Slug
         <input
           name="slug"
           value="{{ form.slug }}"
           required
-          maxlength="32"
-          pattern="[a-z0-9][a-z0-9-]{1,31}"
+          maxlength="{{ rules.slug.max_length }}"
+          pattern="{{ rules.slug.pattern }}"
           placeholder="razgovor-o-kode"
         />
       </label>
       <label>
         Название
-        <input name="label" value="{{ form.label }}" required minlength="2" maxlength="120" />
+        <input
+          name="label"
+          value="{{ form.label }}"
+          required
+          minlength="{{ rules.label.min_length }}"
+          maxlength="{{ rules.label.max_length }}"
+        />
       </label>
       <label>
         Описание для Гостя
-        <textarea name="description" rows="3" maxlength="500" required>{{ form.description }}</textarea>
+        <textarea
+          name="description"
+          rows="3"
+          maxlength="{{ rules.description.max_length }}"
+          required
+        >{{ form.description }}</textarea>
       </label>
       <label>
         Длительность, минут
@@ -119,13 +133,13 @@
           name="duration_minutes"
           value="{{ form.duration_minutes }}"
           required
-          min="1"
-          max="480"
+          min="{{ rules.duration_minutes.min_length }}"
+          max="{{ rules.duration_minutes.max_length }}"
         />
       </label>
       <button class="button button-primary" type="submit">Создать Формат</button>
     </form>
   </section>
 
-  <p><a class="button button-primary" href="{{ urls.owner_bookings }}">Предстоящие звонки</a></p>
+  <p><a class="button button-primary" href="{{ url("owner_bookings") }}">Предстоящие звонки</a></p>
 {% endblock %}

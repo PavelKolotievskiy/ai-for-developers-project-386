@@ -5,8 +5,10 @@ from .availability import (
     nearest_free_time,
     summarize_rules,
 )
+from .booking_window import BookingWindow, booking_window, nearest_open_day
 from .bookings import (
     BookingError,
+    BookingWindowError,
     SlotUnavailableError,
     UnknownEventTypeError,
     create_booking,
@@ -22,6 +24,7 @@ from .bookings import (
     upcoming_bookings,
 )
 from .formats import (
+    SLUG_TAKEN_MESSAGE,
     FormatError,
     SlugAlreadyUsedError,
     create_event_type,
@@ -29,11 +32,18 @@ from .formats import (
     slug_is_taken,
     update_event_type,
 )
+from .humanize import FieldRule, humanize_errors, rules_of
 from .slots import Rule, Slot, SlotOptions, Span, find_free_slots, next_available_day
+from .starts import OTHER_STARTS_SHOWN, nearest_free_starts
 
 __all__ = [
+    "OTHER_STARTS_SHOWN",
+    "SLUG_TAKEN_MESSAGE",
     "AvailabilityWindow",
     "BookingError",
+    "BookingWindow",
+    "BookingWindowError",
+    "FieldRule",
     "FormatError",
     "FreeMoment",
     "Rule",
@@ -43,6 +53,7 @@ __all__ = [
     "SlugAlreadyUsedError",
     "Span",
     "UnknownEventTypeError",
+    "booking_window",
     "create_booking",
     "create_event_type",
     "ensure_slot_free",
@@ -51,11 +62,15 @@ __all__ = [
     "free_slots",
     "get_booking",
     "get_event_type",
+    "humanize_errors",
     "list_event_types",
     "load_rules",
     "longest_window_minutes",
+    "nearest_free_starts",
     "nearest_free_time",
+    "nearest_open_day",
     "next_available_day",
+    "rules_of",
     "set_on_sale",
     "slot_options",
     "slug_is_taken",

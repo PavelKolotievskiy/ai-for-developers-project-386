@@ -23,14 +23,16 @@ from ..services import (
     SlugAlreadyUsedError,
     create_event_type,
     get_event_type,
+    humanize_errors,
     load_rules,
     longest_window_minutes,
+    rules_of,
     set_on_sale,
     summarize_rules,
     upcoming_bookings,
     update_event_type,
 )
-from ..templating import URLS, render
+from ..templating import render, url
 from .pages import MomentDep, SessionDep, page_context
 
 AUTHENTICATION_HINT = 'Basic charset="UTF-8"'
@@ -100,21 +102,9 @@ async def require_owner(
 
 router = APIRouter(prefix="/owner", dependencies=[Depends(require_owner)])
 
-# Ошибки проверки называют поле по-русски — как на шаге подтверждения Гостя.
-FIELD_LABELS = {
-    "slug": "Slug",
-    "label": "Название",
-    "description": "Описание",
-    "duration_minutes": "Длительность",
-}
-
-# Отказ называет и ограничение поля: Владельцу не нужно помнить пределы формы.
-FIELD_RULES = {
-    "slug": "строчные латинские буквы, цифры и дефис, от 2 до 32 знаков",
-    "label": "не короче 2 и не длиннее 120 знаков",
-    "description": "не короче 1 и не длиннее 500 знаков",
-    "duration_minutes": "целое число от 1 до 480 минут",
-}
+# Правила форм Владельца — из `app/schemas.py`: русские имена полей и пределы значений
+# читаются из моделей схем, второй список лимитов в маршрутах и шаблонах не заводится.
+FORM_RULES = rules_of(FormatForm, FormatEditForm)
 
 # Пустая форма: те же имена полей, что и у заполненной, чтобы страницу рисовать одним способом.
 EMPTY_FORM = {"slug": "", "label": "", "description": "", "duration_minutes": ""}
@@ -124,13 +114,6 @@ SALE_STATES = {"1": True, "0": False}
 SALE_FIELD_MESSAGE = (
     "Продажа: выберите, что сделать с Форматом — снять с продажи или вернуть в продажу."
 )
-
-
-def _humanize(error: dict) -> str:
-    """Отказ проверки формы Владельца: «Название: не длиннее 120 знаков»."""
-    field = ".".join(str(part) for part in error["loc"]) or "форма"
-    label = FIELD_LABELS.get(field, field)
-    return f"{label}: {FIELD_RULES.get(field, error['msg'])}"
 
 
 async def formats_context(session: SessionDep, ctx: dict) -> dict:
@@ -173,6 +156,7 @@ async def _formats_home(
             **await formats_context(session, ctx),
             "errors": errors or [],
             "form": form or EMPTY_FORM,
+            "rules": FORM_RULES,
         },
         status_code=status_code,
     )
@@ -217,7 +201,7 @@ async def create_format(
             request,
             ctx,
             session,
-            errors=[_humanize(item) for item in error.errors()],
+            errors=humanize_errors(error, FORM_RULES),
             form=raw,
             status_code=422,
         )
@@ -230,12 +214,12 @@ async def create_format(
             request,
             ctx,
             session,
-            errors=[f"{FIELD_LABELS['slug']}: {refusal}"],
+            errors=[f"{FORM_RULES['slug'].label}: {refusal}"],
             form=raw,
             status_code=422,
         )
 
-    return RedirectResponse(url=URLS["owner"], status_code=303)
+    return RedirectResponse(url=url("owner"), status_code=303)
 
 
 def _edit_form_of(event_type: EventType) -> dict[str, str]:
@@ -265,7 +249,7 @@ def _edit_format_page(
     return render(
         request,
         "owner/format_edit.html",
-        {**ctx, "edited": event_type, "form": form, "errors": errors},
+        {**ctx, "edited": event_type, "form": form, "errors": errors, "rules": FORM_RULES},
         status_code=status_code,
     )
 
@@ -322,12 +306,12 @@ async def update_format(
             ctx,
             event_type=event_type,
             form=raw,
-            errors=[_humanize(item) for item in error.errors()],
+            errors=humanize_errors(error, FORM_RULES),
             status_code=422,
         )
 
     await update_event_type(session, event_type, **payload.model_dump())
-    return RedirectResponse(url=URLS["owner"], status_code=303)
+    return RedirectResponse(url=url("owner"), status_code=303)
 
 
 @router.post("/formats/{slug}/sale", response_class=HTMLResponse)
@@ -354,7 +338,7 @@ async def change_sale(
         )
 
     await set_on_sale(session, event_type, on_sale=state)
-    return RedirectResponse(url=URLS["owner"], status_code=303)
+    return RedirectResponse(url=url("owner"), status_code=303)
 
 
 @router.get("/bookings", response_class=HTMLResponse)

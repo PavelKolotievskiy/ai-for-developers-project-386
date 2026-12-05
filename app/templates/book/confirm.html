@@ -41,7 +41,7 @@
     </div>
   {% endif %}
 
-  <form class="form" method="post" action="{{ urls.booking }}">
+  <form class="form" method="post" action="{{ url("booking") }}">
     <input type="hidden" name="event_type" value="{{ form_event_type }}" />
 
     {% if slot %}
@@ -63,7 +63,13 @@
 
     <label>
       Имя
-      <input name="guest_name" value="{{ form_name }}" required minlength="2" maxlength="120" />
+      <input
+        name="guest_name"
+        value="{{ form_name }}"
+        required
+        minlength="{{ rules.guest_name.min_length }}"
+        maxlength="{{ rules.guest_name.max_length }}"
+      />
     </label>
     <label>
       Email
@@ -72,7 +78,7 @@
         name="guest_email"
         value="{{ form_email }}"
         required
-        maxlength="255"
+        maxlength="{{ rules.guest_email.max_length }}"
         placeholder="you@example.com"
       />
     </label>
@@ -81,8 +87,8 @@
       <textarea
         name="guest_comment"
         rows="3"
-        maxlength="500"
-        placeholder="Например: что вы хотите обсудить — до 500 знаков"
+        maxlength="{{ rules.guest_comment.max_length }}"
+        placeholder="Например: что вы хотите обсудить — до {{ rules.guest_comment.max_length }} знаков"
       >{{ form_comment }}</textarea>
     </label>
 
@@ -100,7 +106,7 @@
     <p>
       <a
         class="button"
-        href="{{ urls.calendar }}?event_type={{ selected_type.slug }}{% if selected_date %}&date={{ selected_date }}{% endif %}"
+        href="{{ url("calendar") }}?event_type={{ selected_type.slug }}{% if selected_date %}&date={{ selected_date }}{% endif %}"
       >
         {% if slot %}
           Изменить дату и время
@@ -111,7 +117,7 @@
     </p>
   {% else %}
     <p>
-      <a class="button" href="{{ urls.booking }}">Выбрать Формат звонка</a>
+      <a class="button" href="{{ url("booking") }}">Выбрать Формат звонка</a>
     </p>
   {% endif %}
 

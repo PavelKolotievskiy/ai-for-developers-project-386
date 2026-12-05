@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from ..time_utils import UTC, now_utc, to_utc
+from ..time_utils import UTC, date_local, now_utc, to_utc
 
 MINUTES_PER_DAY = 24 * 60
 
@@ -119,7 +119,7 @@ def find_free_slots(
 
     moment = to_utc(now) if now is not None else to_utc(now_utc())
     # Окно записи начинается сегодня включительно: горизонт 14 — это смещения 0..13.
-    latest_day = moment.astimezone(tz).date() + timedelta(days=horizon_days - 1)
+    latest_day = date_local(moment, tz) + timedelta(days=horizon_days - 1)
     if day > latest_day:
         return []
 

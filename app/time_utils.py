@@ -16,8 +16,9 @@ WEEKDAY_NAMES = (
 )
 
 
-def get_timezone(name: str) -> ZoneInfo:
-    return ZoneInfo(name)
+def get_timezone(name: str | ZoneInfo) -> ZoneInfo:
+    """Часовой пояс по имени; готовый ZoneInfo принимается как есть."""
+    return name if isinstance(name, ZoneInfo) else ZoneInfo(name)
 
 
 def now_utc() -> datetime:
@@ -37,12 +38,12 @@ def to_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def to_local(value: datetime, tz_name: str) -> datetime:
+def to_local(value: datetime, tz_name: str | ZoneInfo) -> datetime:
     return to_utc(value).astimezone(get_timezone(tz_name))
 
 
-def date_local(moment: datetime, tz_name: str) -> date:
-    """Дата заданного момента в часовом поясе Владельца."""
+def date_local(moment: datetime, tz_name: str | ZoneInfo) -> date:
+    """Дата заданного момента в часовом поясе Владельца (имя или ZoneInfo)."""
     return to_utc(moment).astimezone(get_timezone(tz_name)).date()
 
 

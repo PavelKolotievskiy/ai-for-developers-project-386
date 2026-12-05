@@ -130,13 +130,13 @@ async def test_guest_books_the_new_format_and_the_time_is_released(
 async def test_taken_slug_is_refused_with_a_human_text(
     client: httpx.AsyncClient, owner_client: httpx.AsyncClient
 ) -> None:
-    """Занятый slug — отказ с текстом об уже занятом идентификаторе, а не текст базы."""
+    """Занятый slug — отказ с текстом об уже занятом slug, а не текст базы."""
     assert (await _create(owner_client)).status_code == 200
 
     refused = await _create(owner_client, description="Описание, которое не дошло до базы.")
 
     assert refused.status_code == 422
-    assert "Slug: идентификатор уже используется" in refused.text
+    assert "Slug: этот slug уже занят" in refused.text
     # Имена ограничений БД Владельцу не показывают.
     assert "event_types_slug" not in refused.text
     assert "uq_" not in refused.text
@@ -156,7 +156,7 @@ async def test_seeded_slug_is_taken_too(owner_client: httpx.AsyncClient) -> None
     refused = await _create(owner_client, slug="meeting15", label="Мой короткий звонок")
 
     assert refused.status_code == 422
-    assert "Slug: идентификатор уже используется" in refused.text
+    assert "Slug: этот slug уже занят" in refused.text
     # Форма возвращена: Владелец меняет именно slug.
     assert 'value="Мой короткий звонок"' in refused.text
     # Новой строки в справочнике не появилось: их по-прежнему две.

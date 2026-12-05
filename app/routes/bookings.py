@@ -14,33 +14,30 @@ from ..models import EventType
 from ..schemas import BookingForm
 from ..services import (
     BookingError,
+    BookingWindowError,
     Slot,
     SlotUnavailableError,
+    booking_window,
     create_booking,
     ensure_slot_free,
     format_is_retired,
     free_slots,
     get_booking,
     get_event_type,
+    humanize_errors,
     load_rules,
-    next_available_day,
+    nearest_free_starts,
+    nearest_open_day,
+    rules_of,
 )
-from ..templating import render
+from ..templating import render, url
 from ..time_utils import date_local, parse_date, parse_utc, weekday_name
 from .pages import SessionDep, page_context
 
 router = APIRouter(prefix="/book")
 
-FIELD_LABELS = {
-    "event_type": "Формат звонка",
-    "starts_at": "Дата и время",
-    "guest_name": "Имя",
-    "guest_email": "Email",
-    "guest_comment": "Комментарий",
-}
-
-# Сколько ближайших свободных начал этого дня предлагаем Гостю на странице отказа.
-OTHER_STARTS_SHOWN = 6
+# Правила гостевой формы — из схемы: тексты отказов и пределы полей в одном месте.
+FORM_RULES = rules_of(BookingForm)
 
 BAD_TIME_MESSAGE = "Некорректное время. Выберите его в календаре."
 
@@ -66,23 +63,12 @@ async def _format_unavailable(
     return render(request, "book/type.html", {**ctx, "error": error}, status_code=404)
 
 
-def _humanize(error: dict) -> str:
-    field = ".".join(str(part) for part in error["loc"]) or "форма"
-    return f"{FIELD_LABELS.get(field, field)}: {error['msg']}"
-
-
 def _attempted_start(value: str, timezone_name: str) -> datetime | None:
     """Время из формы как момент; None, если Гость прислал не дату и время."""
     try:
         return parse_utc(value, timezone_name)
     except ValueError:
         return None
-
-
-def _nearest_free_starts(starts: list[Slot], attempted: datetime) -> list[Slot]:
-    """Ближайшие к сорванному моменту свободные начала того же дня — по хронологии."""
-    nearest = sorted(starts, key=lambda slot: abs((slot.starts_at - attempted).total_seconds()))
-    return sorted(nearest[:OTHER_STARTS_SHOWN], key=lambda slot: slot.starts_at)
 
 
 async def _confirm_error(
@@ -124,7 +110,7 @@ async def _confirm_error(
         selected_date = date_local(attempted, get_settings().timezone)
         if refused:
             available = await free_slots(session, selected_type, selected_date, now=ctx["now"])
-            other_starts = _nearest_free_starts(available, attempted)
+            other_starts = nearest_free_starts(available, attempted)
 
     return render(
         request,
@@ -138,6 +124,7 @@ async def _confirm_error(
             "selected_date": selected_date,
             "refused": refused,
             "errors": errors,
+            "rules": FORM_RULES,
             "form_event_type": selected_type.slug if selected_type else event_type_slug,
             "form_name": guest_name,
             "form_email": guest_email,
@@ -150,7 +137,7 @@ async def _confirm_error(
 
 @router.get("", response_class=HTMLResponse)
 async def choose_type(request: Request, ctx: ContextDep) -> HTMLResponse:
-    """Шаг 1: выбор формата звонка — 15 или 30 минут."""
+    """Шаг 1: выбор формата звонка — Форматы, которые сейчас в продаже."""
     return render(request, "book/type.html", ctx)
 
 
@@ -169,17 +156,11 @@ async def calendar_page(
         return await _format_unavailable(request, ctx, session, event_type)
 
     rules = await load_rules(session)
-    min_date = ctx["today"]
-    # Окно записи начинается сегодня включительно: горизонт 14 — это сегодня и 13 следующих дней.
-    max_date = min_date + timedelta(days=settings.booking_horizon_days - 1)
+    # Границы Окна записи считает сервис; маршрут только называет их Гостю.
+    window = booking_window(now=ctx["now"], settings=settings)
+    min_date = window.first_day
+    max_date = window.last_day
     error: str | None = None
-
-    def nearest_open_day(start: date) -> date | None:
-        """Ближайший день приёма не позже границы окна записи."""
-        horizon_days = max_date.toordinal() - start.toordinal() + 1
-        if horizon_days < 1:
-            return None
-        return next_available_day(start, rules, horizon_days=horizon_days)
 
     if date_value:
         try:
@@ -187,10 +168,10 @@ async def calendar_page(
         except ValueError:
             selected_date, error = min_date, "Некорректная дата — показываем ближайшую подходящую."
     else:
-        selected_date = nearest_open_day(min_date) or min_date
+        selected_date = nearest_open_day(min_date, window=window, rules=rules) or min_date
 
     if selected_date < min_date:
-        selected_date = nearest_open_day(min_date) or min_date
+        selected_date = nearest_open_day(min_date, window=window, rules=rules) or min_date
         error = (
             f"Эта дата уже прошла — показываем ближайшую подходящую дату в окне записи: "
             f"{selected_date} ({weekday_name(selected_date)})."
@@ -204,7 +185,7 @@ async def calendar_page(
     slots = await free_slots(session, selected_type, selected_date, now=ctx["now"])
     if not slots:
         # Выходной или день вне часов приёма: подсказываем ближайший день внутри окна записи.
-        nearest = nearest_open_day(selected_date + timedelta(days=1))
+        nearest = nearest_open_day(selected_date + timedelta(days=1), window=window, rules=rules)
         if nearest is not None:
             hint = (
                 f"На {selected_date} ({weekday_name(selected_date)}) свободного времени нет. "
@@ -255,7 +236,7 @@ async def confirm_page(
 
     try:
         slot = await ensure_slot_free(session, selected_type, slot_start, now=ctx["now"])
-    except SlotUnavailableError as error:
+    except (SlotUnavailableError, BookingWindowError) as error:
         return await _confirm_error(
             request,
             ctx,
@@ -291,6 +272,7 @@ async def confirm_page(
             "selected_date": date_local(slot.starts_at, settings.timezone),
             "refused": False,
             "errors": [],
+            "rules": FORM_RULES,
             "form_event_type": selected_type.slug,
             "form_name": "",
             "form_email": "",
@@ -331,7 +313,7 @@ async def create_booking_page(
             ctx,
             session,
             selected_type,
-            [_humanize(item) for item in error.errors()],
+            humanize_errors(error, FORM_RULES),
             422,
             guest_name=guest_name,
             guest_email=guest_email,
@@ -373,7 +355,8 @@ async def create_booking_page(
             now=ctx["now"],
         )
     except BookingError as error:
-        # Гонка двух Гостей или занятое время: текст отказа уже человеческий.
+        # Гонка двух Гостей, занятое время или дата вне Окна записи: текст отказа
+        # уже человеческий и называет, что именно не так.
         return await _confirm_error(
             request,
             ctx,
@@ -403,7 +386,7 @@ async def create_booking_page(
             starts_at_value=payload.starts_at,
         )
 
-    return RedirectResponse(url=f"/book/{booking.id}", status_code=303)
+    return RedirectResponse(url=url("booking_personal", booking_id=booking.id), status_code=303)
 
 
 @router.get("/{booking_id}", response_class=HTMLResponse)

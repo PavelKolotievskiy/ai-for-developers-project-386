@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import get_settings
 from ..models import EventType
 from ..time_utils import get_timezone, now_utc, to_utc
+from .booking_window import booking_window
 from .bookings import load_rules, slot_options, spans_in_range
 from .slots import Rule, Slot, find_free_slots, windows_for_day
 
@@ -133,8 +134,9 @@ async def nearest_free_time(
         return None
 
     now = to_utc(moment) if moment is not None else now_utc()
-    first_day = now.astimezone(tz).date()
-    last_day = first_day + timedelta(days=settings.booking_horizon_days - 1)
+    # Границу поиска задаёт Окно записи из настроек — тот же расчёт, что у календаря.
+    window = booking_window(now=now, settings=settings)
+    first_day, last_day = window.first_day, window.last_day
     spans = await spans_in_range(session, first_day, last_day)
     options = slot_options(settings)
     ordered_types = sorted(
