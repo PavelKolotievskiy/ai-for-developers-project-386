@@ -31,7 +31,8 @@ def upgrade() -> None:
     op.execute(
         sa.text(
             "UPDATE bookings SET format_label = ("
-            "SELECT event_types.label FROM event_types WHERE event_types.id = bookings.event_type_id"
+            "SELECT event_types.label FROM event_types "
+            "WHERE event_types.id = bookings.event_type_id"
             ") WHERE format_label IS NULL"
         )
     )
