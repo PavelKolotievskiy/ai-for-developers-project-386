@@ -11,7 +11,7 @@ from .config import get_settings
 from .db import create_engine, get_session
 from .models import Base
 from .paths import STATIC_DIR
-from .routes import bookings_router, pages_router
+from .routes import bookings_router, owner_router, pages_router
 from .seed import seed_defaults
 
 
@@ -45,6 +45,7 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(pages_router)
 app.include_router(bookings_router)
+app.include_router(owner_router)
 
 
 @app.get("/healthz", tags=["service"])

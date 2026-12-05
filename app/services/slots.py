@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from ..time_utils import UTC, to_utc
+from ..time_utils import UTC, date_local, now_utc, to_utc
 
 MINUTES_PER_DAY = 24 * 60
 
@@ -79,14 +79,15 @@ def windows_for_day(day: date, rules: Sequence[Rule], tz: ZoneInfo) -> list[DayW
     return sorted(windows, key=lambda window: window.starts_at)
 
 
-def next_available_day(
-    start: date, rules: Sequence[Rule], *, horizon_days: int = 60
-) -> date | None:
-    """Ближайший день, в который владелец принимает звонки."""
+def next_available_day(start: date, rules: Sequence[Rule], *, horizon_days: int) -> date | None:
+    """Ближайший день окна записи, в который владелец принимает звонки.
+
+    Горизонт считают включительно: `horizon_days=14` — это смещения 0..13 от `start`.
+    """
     weekdays = {rule.weekday for rule in rules}
     if not weekdays:
         return None
-    for offset in range(horizon_days + 1):
+    for offset in range(horizon_days):
         day = start + timedelta(days=offset)
         if day.weekday() in weekdays:
             return day
@@ -99,19 +100,26 @@ def find_free_slots(
     rules: Sequence[Rule],
     duration_minutes: int,
     tz: ZoneInfo,
+    horizon_days: int,
     bookings: Sequence[Span] = (),
     options: SlotOptions = SlotOptions(),
     now: datetime | None = None,
-    horizon_days: int = 60,
 ) -> list[Slot]:
-    """Считает свободные слоты дня с учётом занятости и запаса времени."""
+    """Считает свободные слоты дня с учётом занятости и запаса времени.
+
+    `now` — момент, от которого считают окно записи и запас старта; если его не передали,
+    берётся текущее время (`now_utc`).
+
+    Горизонт считают включительно: `horizon_days=14` — это сегодняшний день и 13 следующих.
+    """
     if duration_minutes <= 0:
         raise ValueError("duration_minutes должен быть положительным")
     if options.step_minutes <= 0:
         raise ValueError("step_minutes должен быть положительным")
 
-    moment = to_utc(now) if now is not None else datetime.now(UTC)
-    latest_day = moment.astimezone(tz).date() + timedelta(days=horizon_days)
+    moment = to_utc(now) if now is not None else to_utc(now_utc())
+    # Окно записи начинается сегодня включительно: горизонт 14 — это смещения 0..13.
+    latest_day = date_local(moment, tz) + timedelta(days=horizon_days - 1)
     if day > latest_day:
         return []
 

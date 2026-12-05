@@ -19,6 +19,9 @@ build/
 # снимки браузера из локальной проверки интерфейса
 .playwright-mcp/
 
+# рабочие каталоги параллельных задач (git worktree)
+.worktrees/
+
 .DS_Store
 .idea/
 .vscode/

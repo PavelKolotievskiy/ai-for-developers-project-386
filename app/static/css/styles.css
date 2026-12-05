@@ -211,7 +211,9 @@ label {
   color: var(--muted);
 }
 
-input {
+input,
+select,
+textarea {
   display: block;
   width: 100%;
   margin-top: 4px;
@@ -223,7 +225,14 @@ input {
   background: var(--surface);
 }
 
-input:focus {
+textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -274,6 +283,17 @@ input:focus {
   font-size: 20px;
 }
 
+.summary-date .caption {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Отказ: Гость остался на шаге подтверждения со своей формой. */
+.summary-refused {
+  border-color: #f2c3bf;
+}
+
 .form {
   display: grid;
   gap: 14px;
@@ -300,5 +320,59 @@ input:focus {
   color: var(--muted);
   font-size: 13px;
   text-transform: uppercase;
+}
+
+/* Предупреждение раздела Владельца: это не отказ, сохранённое значение на месте. */
+.notice {
+  padding: 14px 16px;
+  margin-top: 18px;
+  border: 1px solid #e3c483;
+  border-radius: var(--radius);
+  background: #fdf5e6;
+}
+
+.notice h2 {
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+
+.notice ul {
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+
+.row-warning {
+  background: #fdf5e6;
+}
+
+.flag {
+  display: block;
+  margin-top: 4px;
+  color: #8a5a10;
+  font-size: 13px;
+}
+
+.format-form {
+  margin-top: 28px;
+}
+
+/* Продажа Формата: снятый с продажи Формат Гость не выбирает, но он остаётся в списке. */
+.flag-sale {
+  color: var(--accent);
+}
+
+.flag-off-sale {
+  color: var(--error);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.row-actions form {
+  margin: 0;
 }
 

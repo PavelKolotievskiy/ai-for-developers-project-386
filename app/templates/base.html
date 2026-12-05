@@ -9,10 +9,10 @@
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="{{ urls.home }}">Календарь&nbsp;звонков</a>
+      <a class="brand" href="{{ url("home") }}">Календарь&nbsp;звонков</a>
       <nav class="menu">
-        <a class="button button-primary" href="{{ urls.booking }}">Записаться</a>
-        <a class="button" href="{{ urls.events }}">Ближайшие записи</a>
+        <a class="button button-primary" href="{{ url("booking") }}">Записаться</a>
+        {% block menu_extra %}{% endblock %}
       </nav>
     </header>
 

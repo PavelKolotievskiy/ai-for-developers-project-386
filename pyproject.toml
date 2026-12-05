@@ -6,6 +6,11 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
+    # Транзитивная зависимость fastapi: в opentelemetry-api 1.46 у `_logs.get_logger()`
+    # убрали позиционные аргументы, и fastapi 0.165 падает на каждом запросе
+    # (`TypeError: get_logger() takes 1 positional argument ...`) в тестах и в CI.
+    # Держим версию, с которой fastapi работает, пока fastapi не исправит вызов.
+    "opentelemetry-api>=1.45,<1.46",
     "uvicorn[standard]>=0.32",
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30",

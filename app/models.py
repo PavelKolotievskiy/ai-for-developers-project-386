@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, time
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -87,7 +88,14 @@ class EventType(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     slug: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     label: Mapped[str] = mapped_column(String(120))
+    # Описание для витрины Гостя: до 500 знаков, объясняет, для чего формат.
+    description: Mapped[str | None] = mapped_column(String(500))
     duration_minutes: Mapped[int] = mapped_column(Integer)
+    # «Формат в продаже»: снятый с продажи Формат (is_active=False) Гость не видит ни в
+    # выборе Формата, ни в календаре, ни в ближайшем Свободном моменте. Его Записи не меняются.
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
 
     def __repr__(self) -> str:  # pragma: no cover - для отладки
         return f"<EventType {self.slug} {self.duration_minutes}min>"
@@ -126,8 +134,14 @@ class Booking(Base):
     )
     starts_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
     ends_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    # Подпись Записи — снимок названия Формата на момент создания (миграция 0005):
+    # правка справочника не переписывает уже сделанные Звонки. Nullable — снимок
+    # заполняет код создания и миграция, сырые вставки тестов живут и без него.
+    format_label: Mapped[str | None] = mapped_column(String(120))
     guest_name: Mapped[str] = mapped_column(String(120))
     guest_email: Mapped[str] = mapped_column(String(255), index=True)
+    # Необязательный комментарий Гостя (до 500 знаков): его видит только Владелец.
+    guest_comment: Mapped[str | None] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(20), default=STATUS_CONFIRMED, index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 

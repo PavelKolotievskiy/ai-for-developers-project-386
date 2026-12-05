@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,13 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import get_settings
 from ..models import EventType
 from ..time_utils import get_timezone, now_utc, to_utc
+from .booking_window import booking_window
 from .bookings import load_rules, slot_options, spans_in_range
-from .slots import Rule, Slot, find_free_slots
+from .slots import Rule, Slot, find_free_slots, windows_for_day
 
-__all__ = ["AvailabilityWindow", "FreeMoment", "nearest_free_time", "summarize_rules"]
-
-# Витрине главной страницы не нужно искать свободное время на весь горизонт записи.
-NEAREST_LOOKAHEAD_DAYS = 14
+__all__ = [
+    "AvailabilityWindow",
+    "FreeMoment",
+    "longest_window_minutes",
+    "nearest_free_time",
+    "summarize_rules",
+]
 
 WEEKDAY_SHORT = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 
@@ -82,16 +86,43 @@ def _run_label(first: int, last: int) -> str:
     return f"{WEEKDAY_SHORT[first]}–{WEEKDAY_SHORT[last]}"
 
 
+async def longest_window_minutes(session: AsyncSession, *, first_day: date) -> int:
+    """Длина самого длинного Окна доступности недели — предел длительности Формата.
+
+    Формат длиннее этого предела не попадёт ни в одно Окно доступности ни в один день:
+    Свободного времени у него не будет никогда. Раздел Владельца считает предел по
+    тем же правилам доступности, что и календарь Гостя (`windows_for_day`), и предупреждает
+    Владельца заранее. Неделя начинается с `first_day` и потому закрывает все семь дней.
+    """
+    rules = await load_rules(session)
+    if not rules:
+        return 0
+
+    tz = get_timezone(get_settings().timezone)
+    return max(
+        (
+            window.duration_minutes
+            for offset in range(7)
+            for window in windows_for_day(first_day + timedelta(days=offset), rules, tz)
+        ),
+        default=0,
+    )
+
+
 async def nearest_free_time(
     session: AsyncSession,
     event_types: Sequence[EventType],
     *,
     moment: datetime | None = None,
-    lookahead_days: int = NEAREST_LOOKAHEAD_DAYS,
 ) -> FreeMoment | None:
-    """Ближайший свободный момент по всем форматам звонка сразу.
+    """Ближайший свободный момент в Окне записи по всем форматам звонка сразу.
 
-    Самый ранний старт; если в него помещаются оба формата — более короткий.
+    Границу поиска задаёт тот же горизонт записи, что и календарь с расчётом
+    Свободного времени. Самый ранний старт; если в него помещаются оба формата —
+    более короткий.
+
+    Снятый с продажи Формат в поиске не участвует: Гость не должен получить момент,
+    который ему не предложить.
     """
     if not event_types:
         return None
@@ -103,11 +134,15 @@ async def nearest_free_time(
         return None
 
     now = to_utc(moment) if moment is not None else now_utc()
-    first_day = now.astimezone(tz).date()
-    last_day = first_day + timedelta(days=min(settings.booking_horizon_days, lookahead_days))
+    # Границу поиска задаёт Окно записи из настроек — тот же расчёт, что у календаря.
+    window = booking_window(now=now, settings=settings)
+    first_day, last_day = window.first_day, window.last_day
     spans = await spans_in_range(session, first_day, last_day)
     options = slot_options(settings)
-    ordered_types = sorted(event_types, key=lambda event_type: event_type.duration_minutes)
+    ordered_types = sorted(
+        (event_type for event_type in event_types if event_type.is_active),
+        key=lambda event_type: event_type.duration_minutes,
+    )
 
     day = first_day
     while day <= last_day:

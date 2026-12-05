@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,26 +14,42 @@ from ..services import (
     load_rules,
     nearest_free_time,
     summarize_rules,
-    upcoming_bookings,
 )
 from ..templating import render
-from ..time_utils import now_utc, today_local
+from ..time_utils import date_local, now_utc
 
 router = APIRouter()
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
-async def page_context(session: SessionDep) -> dict:
-    """Общий контекст всех страниц: меню, часовой пояс, форматы звонка."""
+async def current_moment() -> datetime:
+    """Шов текущего момента для HTTP-слоя: по умолчанию — настоящие часы.
+
+    Маршруты не вызывают `now_utc()` сами: момент приходит зависимостью один раз на запрос
+    и дальше передаётся в сервисы (`ctx["now"]`). Тесты ставят на место часов фиксированный
+    момент (`tests/conftest.py`).
+    """
+    return now_utc()
+
+
+MomentDep = Annotated[datetime, Depends(current_moment)]
+
+
+async def page_context(session: SessionDep, now: MomentDep, *, on_sale_only: bool = True) -> dict:
+    """Общий контекст всех страниц: меню, часовой пояс, форматы звонка.
+
+    `on_sale_only` по умолчанию True — Гость видит только Форматы в продаже. Раздел
+    Владельца передаёт False: снятые с продажи Форматы ему нужны, чтобы вернуть их в продажу.
+    """
     settings = get_settings()
     return {
-        "now": now_utc(),
+        "now": now,
         "timezone": settings.timezone,
-        "today": today_local(settings.timezone),
+        "today": date_local(now, settings.timezone),
         "horizon_days": settings.booking_horizon_days,
         "lead_minutes": settings.slot_lead_minutes,
-        "event_types": await list_event_types(session),
+        "event_types": await list_event_types(session, on_sale_only=on_sale_only),
     }
 
 
@@ -48,19 +65,7 @@ async def index_page(
         "index.html",
         {
             **ctx,
-            "nearest_free": await nearest_free_time(session, ctx["event_types"]),
+            "nearest_free": await nearest_free_time(session, ctx["event_types"], moment=ctx["now"]),
             "availability_windows": summarize_rules(await load_rules(session)),
         },
     )
-
-
-@router.get("/events", response_class=HTMLResponse)
-async def events_page(
-    request: Request,
-    session: SessionDep,
-    ctx: Annotated[dict, Depends(page_context)],
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> HTMLResponse:
-    """Список ближайших записей: кто и на когда записан."""
-    events = await upcoming_bookings(session, limit=limit)
-    return render(request, "events.html", {**ctx, "events": events})
