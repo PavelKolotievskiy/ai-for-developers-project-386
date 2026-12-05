@@ -11,6 +11,7 @@ tests/test_postgres_guard.py на PostgreSQL, потому что SQLite его 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs
 
@@ -22,8 +23,8 @@ SLOT_HREF_RE = re.compile(r'href="/book/confirm\?([^"]+)"')
 FOR_15_MINUTES = "один вопрос"
 FOR_30_MINUTES = "разобрать тему целиком"
 
-# Слова, которые гостевые страницы потеряли (словарь интерфейса, GLOSSARY.md).
-RETIRED_WORDS = ("слот", "владелец", "встреч", "тип события", "предстоящие события")
+# Слова, которые гостевые страницы потеряли, сторожит фикстура guest_vocabulary
+# (tests/conftest.py) — один список основ на все тесты.
 
 # Имена ограничения базы, драйвера и SQLAlchemy: они не должны попадать в текст для Гостя.
 INTERNAL_TOKENS = (
@@ -467,7 +468,7 @@ async def test_confirm_link_with_a_broken_time_explains_it_in_human_words(
 
 
 async def test_refusal_page_uses_the_visitor_vocabulary(
-    client: httpx.AsyncClient, today: date
+    client: httpx.AsyncClient, today: date, guest_vocabulary: Callable[[str], None]
 ) -> None:
     """Страница отказа говорит языком Гостя: служебных слов словаря в ней нет."""
     slot, refusal = await _refuse_second_guest(client, today)
@@ -476,6 +477,4 @@ async def test_refusal_page_uses_the_visitor_vocabulary(
     )
 
     for text in (refusal.text, stale_link.text):
-        lowered = text.lower()
-        for retired in RETIRED_WORDS:
-            assert retired not in lowered, f"{retired!r} осталось в тексте страницы отказа"
+        guest_vocabulary(text)

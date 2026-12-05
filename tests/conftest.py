@@ -259,3 +259,24 @@ async def session(schema: None, frozen_now: datetime) -> AsyncIterator[object]:
         await seed_defaults(db_session)
         yield db_session
     await test_engine.dispose()
+
+
+# --- Сторож гостевого словаря -------------------------------------------------
+# Служебные слова, которых не должно быть в тексте для Гостя (словарь интерфейса,
+# GLOSSARY.md). Список был дублирован в пяти файлах тестов — теперь он один.
+# Сравнение по основе и без регистра: «владел» ловит «Владелец» и «Владельца»,
+# «слот» ловит любую форму слова.
+GUEST_STEMS = ("слот", "владел", "встреч", "тип события", "предстоящие события")
+
+
+def _assert_guest_vocabulary(page: str) -> None:
+    """Падает с именем основы, если служебное слово просочилось в гостевой текст."""
+    lowered = page.lower()
+    for stem in GUEST_STEMS:
+        assert stem not in lowered, f"{stem!r} появилось в гостевом тексте"
+
+
+@pytest.fixture
+def guest_vocabulary() -> Callable[[str], None]:
+    """Общая проверка слов гостевых страниц: один список основ на все тесты."""
+    return _assert_guest_vocabulary

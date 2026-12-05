@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -22,9 +23,6 @@ from app.services import format_is_retired, get_event_type, list_event_types, se
 
 SLOT_LINK_RE = re.compile(r'href="(/book/confirm\?[^"]+)"')
 TIME_RANGE_RE = re.compile(r"(\d{2}:\d{2})\u2013(\d{2}:\d{2})")
-
-# Слова, которые гостевые страницы потеряли (словарь интерфейса, GLOSSARY.md).
-RETIRED_WORDS = ("слот", "владелец", "встреч", "тип события", "предстоящие события")
 
 EDITED = {
     "label": "Разбор кода по частям",
@@ -188,7 +186,9 @@ async def test_a_duration_edit_leaves_existing_bookings_as_they_were(
 
 
 async def test_a_retired_format_disappears_from_the_guest(
-    client: httpx.AsyncClient, owner_client: httpx.AsyncClient
+    client: httpx.AsyncClient,
+    owner_client: httpx.AsyncClient,
+    guest_vocabulary: Callable[[str], None],
 ) -> None:
     """Критерий 3: снятый Формат исчезает из выбора Гостя, прямой запрос — 404 на список."""
     assert "Звонок на 30 минут" in (await client.get("/book")).text
@@ -207,8 +207,7 @@ async def test_a_retired_format_disappears_from_the_guest(
     assert "больше не предлагается" in calendar.text
     # Отказ указывает на список Форматов звонка и остаётся на словаре Гостя.
     assert 'href="/book"' in calendar.text
-    for word in RETIRED_WORDS:
-        assert word not in calendar.text.lower()
+    guest_vocabulary(calendar.text)
 
     # Прямые шаги записи к снятому Формату тоже закрыты.
     confirm = await client.get(

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -56,7 +57,9 @@ def _offered_starts(page: str) -> list[str]:
 
 
 async def test_owner_creates_a_format_and_it_appears_in_both_areas(
-    client: httpx.AsyncClient, owner_client: httpx.AsyncClient
+    client: httpx.AsyncClient,
+    owner_client: httpx.AsyncClient,
+    guest_vocabulary: Callable[[str], None],
 ) -> None:
     """Создание с учётными данными Владельца → список Владельца → витрина Гостя."""
     created = await owner_client.post("/owner/formats", data=NEW_FORMAT, follow_redirects=False)
@@ -81,9 +84,7 @@ async def test_owner_creates_a_format_and_it_appears_in_both_areas(
 
     # Витрина Гостя не набирает служебных слов из-за нового Формата.
     for text in (showcase, landing):
-        lowered = text.lower()
-        for retired in ("слот", "владелец", "встреч", "тип события", "предстоящие события"):
-            assert retired not in lowered, f"{retired!r} появилось в гостевом тексте"
+        guest_vocabulary(text)
 
 
 async def test_guest_books_the_new_format_and_the_time_is_released(

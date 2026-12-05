@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -83,7 +84,7 @@ async def test_landing_page_hides_other_guests_bookings(
 
 
 async def test_visitor_pages_drop_the_retired_vocabulary(
-    client: httpx.AsyncClient, today: date
+    client: httpx.AsyncClient, today: date, guest_vocabulary: Callable[[str], None]
 ) -> None:
     calendar = await client.get("/book/calendar", params={"event_type": "meeting15"})
     booked = await _book(
@@ -105,9 +106,7 @@ async def test_visitor_pages_drop_the_retired_vocabulary(
     ]
 
     for text in pages:
-        lowered = text.lower()
-        for retired in ("слот", "владелец", "встреч", "тип события", "предстоящие события"):
-            assert retired not in lowered, f"{retired!r} осталось в тексте страницы"
+        guest_vocabulary(text)
 
 
 async def test_guest_pages_do_not_link_to_the_bookings_list(

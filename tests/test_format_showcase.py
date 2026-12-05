@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, timedelta
 
 import httpx
@@ -81,7 +82,7 @@ async def test_confirm_step_restates_the_chosen_format(
 
 
 async def test_showcase_pages_use_the_visitor_vocabulary(
-    client: httpx.AsyncClient, today: date
+    client: httpx.AsyncClient, today: date, guest_vocabulary: Callable[[str], None]
 ) -> None:
     """Описания форматов приходят Гостю без служебных слов."""
     link = await _confirm_link(client, "meeting15", today=today)
@@ -93,6 +94,4 @@ async def test_showcase_pages_use_the_visitor_vocabulary(
     ]
 
     for text in pages:
-        lowered = text.lower()
-        for retired in ("слот", "владелец", "встреч", "тип события", "предстоящие события"):
-            assert retired not in lowered, f"{retired!r} осталось в гостевом тексте"
+        guest_vocabulary(text)
