@@ -6,7 +6,8 @@
 * сервис: `create_booking` пишет снимок, правка Формата его не трогает, колонка
   необязательна для строк без снимка;
 * HTTP: страница «Вы записаны» печатает личную ссылку текстом и делает её ссылкой,
-  личный адрес и agenda Владельца после правки Формата показывают прежнюю подпись.
+  личный адрес и agenda Владельца после правки Формата показывают прежнюю подпись,
+  а Запись без снимка не подставляет живое название справочника.
 """
 
 from __future__ import annotations
@@ -159,3 +160,42 @@ async def test_renamed_format_keeps_the_booking_label(
     # Справочник переменился для будущих записей: витрина показывает новое название.
     showcase = (await client.get("/book")).text
     assert "Формат после правки" in showcase
+
+
+async def test_booking_without_snapshot_never_shows_the_live_format_name(
+    client: httpx.AsyncClient,
+    owner_client: httpx.AsyncClient,
+    session,
+    today: date,
+) -> None:
+    """Показ зависит только от снимка: сырая строка без него остаётся без названия.
+
+    Колонка `format_label` необязательна, поэтому Запись без снимка может существовать
+    (так вставляют сырые строки существующие тесты). Страницы Гостя и Владельца обязаны
+    не падать и не подставлять живое название Формата из справочника — ровно ту связь,
+    от которой уходили в AC2 тикета #13.
+    """
+    event_type, slot = await _first_free_slot(session, "meeting15", today=today)
+    booking = Booking(
+        event_type_id=event_type.id,
+        starts_at=slot.starts_at,
+        ends_at=slot.ends_at,
+        guest_name="Строка без подписи",
+        guest_email="no-snapshot@example.com",
+        status=STATUS_CONFIRMED,
+    )
+    session.add(booking)
+    await session.commit()
+    assert booking.format_label is None
+
+    personal = await client.get(f"/book/{booking.id}")
+
+    assert personal.status_code == 200
+    assert "Вы записаны" in personal.text
+    assert "Строка без подписи" in personal.text
+    # Живое название справочника на страницу не попадает: фолбэка на него нет.
+    assert "Звонок на 15 минут" not in personal.text
+
+    agenda = (await owner_client.get("/owner/bookings")).text
+    assert "Строка без подписи" in agenda
+    assert "Звонок на 15 минут" not in agenda

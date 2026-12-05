@@ -54,7 +54,11 @@ async def _seed_booking(
     email: str,
     status: str,
 ) -> None:
-    """Запись, у которой нет пути в интерфейсе: отмена и завершившийся Звонок."""
+    """Запись, у которой нет пути в интерфейсе: отмена и завершившийся Звонок.
+
+    Снимок подписи заполняется, как это делает `create_booking`: показ названия
+    в повестке зависит только от снимка, фолбэка на живой справочник нет.
+    """
     event_type = await get_event_type(session, slug)
     assert event_type is not None
     session.add(
@@ -65,6 +69,7 @@ async def _seed_booking(
             guest_name=name,
             guest_email=email,
             status=status,
+            format_label=event_type.label,
         )
     )
     await session.commit()

@@ -50,7 +50,6 @@ def url(name: str, **parts: Any) -> str:
     return path
 
 
-templates.env.globals["urls"] = URLS
 templates.env.globals["url"] = url
 templates.env.globals["static_url"] = lambda path: f"/static/{path}"
 

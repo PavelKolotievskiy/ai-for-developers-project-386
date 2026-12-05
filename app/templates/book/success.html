@@ -10,7 +10,9 @@
       {{ booking.starts_at | local_date }} ({{ booking.starts_at | local_weekday }})
       <strong>{{ booking.starts_at | local_time }}–{{ booking.ends_at | local_time }}</strong>
     </p>
-    <p>{{ booking.format_label or booking.event_type.label }} · часовой пояс {{ timezone }}</p>
+    <p>
+      {% if booking.format_label %}{{ booking.format_label }} ·{% endif %} часовой пояс {{ timezone }}
+    </p>
     <p class="muted">{{ booking.guest_name }}, {{ booking.guest_email }}</p>
     {% if booking.guest_comment %}
       <p class="muted">Ваш комментарий: {{ booking.guest_comment }}</p>

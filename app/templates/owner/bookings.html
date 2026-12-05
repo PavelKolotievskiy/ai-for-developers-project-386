@@ -29,7 +29,7 @@
                 </time>
               </a>
             </td>
-            <td>{{ booking.format_label or booking.event_type.label }}</td>
+            <td>{{ booking.format_label | default("—", true) }}</td>
             <td>{{ booking.duration_minutes | duration }}</td>
             <td>{{ booking.guest_name }}</td>
             <td>{{ booking.guest_email }}</td>
