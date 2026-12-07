@@ -36,12 +36,25 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
 - `OWNER_USERNAME`/`OWNER_PASSWORD` в Blueprint помечены `sync: false`: значение задают при
   аппруве синка или на странице Environment сервиса, в репозитории пароля нет.
 - Render для агента — MCP-сервер `render` в **`opencode.json` этого проекта**
-  (`{env:RENDER_API_KEY}`, OAuth отключён: для OpenCode Render использует API-ключ). Ключ задают
-  в окружении процесса, который запускает OpenCode, и перезапускают фоновый сервис
-  (`opencode service restart`); проверка — `opencode mcp list`.
+  (`{env:RENDER_API_KEY}`, OAuth отключён: для OpenCode Render использует API-ключ).
+- Фоновый сервис OpenCode **не наследует окружение оболочки**, поэтому `RENDER_API_KEY` из
+  `[Environment]::SetEnvironmentVariable(..., 'User')` до `opencode service restart` не помогает:
+  `opencode mcp list` покажет `✓ render connected`, а каждый вызов вернёт `unauthorized`
+  (подключение ≠ авторизация). Ключ отдают самому сервису:
+  `opencode service set env RENDER_API_KEY <значение>` (команда рестартует сервис и прерывает
+  текущую сессию — это нормально) и затем `opencode service start`. Значение хранится в
+  `~/.config/opencode/service.json`, не в репозитории.
 - Проверка Blueprint без деплоя: `render blueprints validate render.yaml` (Render CLI). Деплой —
   план синка и аппрув через MCP (`create_blueprint` → проверка плана → `approve_blueprint`);
-  аппрув только по явному разрешению пользователя.
+  аппрув только по явному разрешению пользователя. План с `sync: false` переменными возвращает
+  `requiredManualEnvVars`, но значений не даёт — их вводит человек в Dashboard.
+- Созданные ресурсы (Blueprint `call-calendar` = `exs-dcbacdom7kps73bercr0`, web
+  `call-calendar-tkvm` = `srv-dcbae62vcj2c73ckq0u0`, PostgreSQL `call-calendar-db-tkvm` =
+  `dpg-dcbadp2vcj2c73ckoq20-a`, суффикс `-tkvm` добавляет Blueprint):
+  **https://call-calendar-tkvm.onrender.com**, проверка — `GET /healthz`. autoSync включён:
+  **любой push в `main` пересобирает и перевыкатывает сервис**, даже правка документации.
+  Планы `free`: web-инстанс засыпает после ~15 минут простоя, бесплатный PostgreSQL удаляется
+  через 30 дней, если сервис не переведён на платный план.
 
 ## mise: что можно забыть на Windows
 

@@ -121,7 +121,14 @@ docker compose down
 помечены `sync: false` и задаются при аппруве синка или на странице Environment сервиса.
 
 Доступ к Render для агента — MCP-сервер `render` из `opencode.json` этого проекта; он читает
-`RENDER_API_KEY` из окружения, поэтому ключ задают до запуска OpenCode.
+`RENDER_API_KEY` из окружения фонового сервиса OpenCode (`opencode service set env
+RENDER_API_KEY <значение>`), поэтому `opencode mcp list` может показывать подключение при
+неавторизованных вызовах инструментов.
+
+Развёрнутый сервис: **https://call-calendar-tkvm.onrender.com** (веб-сервис
+`call-calendar-tkvm` и PostgreSQL `call-calendar-db-tkvm` из синки Blueprint
+`call-calendar`). Проверка живости — `GET /healthz`. autoSync включён, поэтому каждый push
+в `main` пересобирает образ и перевыкатывает сервис.
 
 ## Проверки
 
