@@ -150,3 +150,41 @@ jobs:
       - name: Логи контейнера при ошибке
         if: failure()
         run: docker logs call-calendar
+
+      # Проверка Хекслета поднимает образ без PostgreSQL и без DATABASE_URL (только
+      # -e PORT=...). Без MIGRATE_STRICT контейнер обязан дожить до uvicorn: иначе
+      # hexlet-check падает на «dependency app failed to start» (см. #22).
+      - name: Контейнер без базы запускается, но остаётся нездоровым
+        env:
+          PORT_NO_DB: 1313
+        run: |
+          docker run -d --name no-db \
+            -e DATABASE_URL=postgresql+asyncpg://nope:nope@127.0.0.1:5432/nope \
+            -e AUTO_MIGRATE=false -e PORT=$PORT_NO_DB \
+            "$IMAGE"
+          ok=no
+          for _ in $(seq 1 30); do
+            # Любой ответ HTTP (даже 500) значит uvicorn поднялся
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_NO_DB/book" || echo 000)
+            if [ "$code" != "000" ]; then ok=yes; break; fi
+            sleep 2
+          done
+          test "$ok" = yes
+          curl -s -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:$PORT_NO_DB/healthz" | grep -qE '^5[0-9][0-9]$'
+          docker inspect --format '{{.State.Running}}' no-db | grep -q true
+          docker logs no-db 2>&1 | grep -q 'MIGRATE_STRICT не задан'
+          docker rm -f no-db
+
+      # С MIGRATE_STRICT=true тот же сбой миграций должен остановить контейнер —
+      # так задано на Render и в docker-compose.yml.
+      - name: С MIGRATE_STRICT контейнер без базы не запускается
+        env:
+          PORT_STRICT: 1314
+        run: |
+          code=0
+          docker run --rm --name strict-no-db \
+            -e DATABASE_URL=postgresql+asyncpg://nope:nope@127.0.0.1:5432/nope \
+            -e AUTO_MIGRATE=false -e MIGRATE_STRICT=true -e PORT=$PORT_STRICT \
+            "$IMAGE" || code=$?
+          test "$code" -ne 0
+          echo "контейнер завершился с кодом $code — ожидаемо"

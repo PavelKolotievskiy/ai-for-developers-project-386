@@ -43,6 +43,10 @@ services:
       # Схема и справочники из миграций, поэтому lifespan их не поднимает (AGENTS.md)
       - key: AUTO_MIGRATE
         value: "false"
+      # На Render PostgreSQL обязана быть: сбой `alembic upgrade head` должен остановить
+      # контейнер, а не оставить сервис без схемы (entrypoint, #22)
+      - key: MIGRATE_STRICT
+        value: "true"
       # Общая пара Владельца (ADR-0002): без неё /owner отвечает 404
       - key: OWNER_USERNAME
         sync: false

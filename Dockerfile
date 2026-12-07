@@ -32,6 +32,9 @@ FROM python:3.13-slim AS runtime
 # AUTO_MIGRATE=false: схему поднимает Alembic в entrypoint, а не lifespan (продакшен).
 # PORT=1212: порт деплоя. Render направляет внешний трафик на порт из переменной PORT
 # (по умолчанию он ждёт 10000), поэтому render.yaml задаёт то же значение.
+# MIGRATE_STRICT в образе не задан: со значением true entrypoint роняет контейнер при
+# сбое миграций (так задано в render.yaml и docker-compose.yml), без него миграции только
+# предупреждают — образу нужно переживать запуск там, где базы нет (проверка Хекслета).
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \

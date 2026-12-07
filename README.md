@@ -127,8 +127,18 @@ RENDER_API_KEY <значение>`), поэтому `opencode mcp list` може
 
 Развёрнутый сервис: **https://call-calendar-tkvm.onrender.com** (веб-сервис
 `call-calendar-tkvm` и PostgreSQL `call-calendar-db-tkvm` из синки Blueprint
-`call-calendar`). Проверка живости — `GET /healthz`. autoSync включён, поэтому каждый push
-в `main` пересобирает образ и перевыкатывает сервис.
+`call-calendar`). Проверка живости — `GET /healthz`.
+
+Push в `main` сам по себе ничего не деплоит: Render не подписан на события репозитория
+(webhook в GitHub только у Хекслета), поэтому деплой запускают вручную — Manual deploy в
+Dashboard или MCP-инструмент `trigger_deploy`. Автоматический деплой по push появится
+только после того, как репозиторий подключают к Render (Render GitHub App, Enable auto-sync).
+
+Entrypoint контейнера сначала делает `alembic upgrade head`, потом запускает uvicorn.
+С `MIGRATE_STRICT=true` (так задано в `render.yaml` и `docker-compose.yml`) неудачные
+миграции останавливают контейнер; без него — только предупреждают, и сервис всё равно
+поднимается. Это нужно там, где образ запускают без базы, например в проверке проекта
+на Хекслете.
 
 ## Проверки
 

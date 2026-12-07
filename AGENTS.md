@@ -22,6 +22,13 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   `docker build -t call-calendar:0.1.0 .` и `docker compose up -d --build`.
   `docker-entrypoint.sh` должен оставаться с LF (`.gitattributes`), иначе он не исполняется
   внутри контейнера.
+- **`MIGRATE_STRICT`** (`true` в `render.yaml` и `docker-compose.yml`, не задан в образе):
+  с `true` неудачный `alembic upgrade head` останавливает контейнер. Без него entrypoint
+  только предупреждает и всё равно запускает uvicorn — так проверенный образом переживает
+  запуск без базы. Проверка Хекслета поднимает образ **без PostgreSQL и без `DATABASE_URL`**
+  (в её логах видно `docker run … -e PORT=8080 calendar-slot-code:local`), и без этой
+  опции контейнер умирал на alembic, а hexlet-check падал на
+  «dependency app failed to start». Джоба `docker` в CI проверяет оба поведения (#22).
 
 ## Деплой на Render
 
@@ -51,10 +58,17 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
 - Созданные ресурсы (Blueprint `call-calendar` = `exs-dcbacdom7kps73bercr0`, web
   `call-calendar-tkvm` = `srv-dcbae62vcj2c73ckq0u0`, PostgreSQL `call-calendar-db-tkvm` =
   `dpg-dcbadp2vcj2c73ckoq20-a`, суффикс `-tkvm` добавляет Blueprint):
-  **https://call-calendar-tkvm.onrender.com**, проверка — `GET /healthz`. autoSync включён:
-  **любой push в `main` пересобирает и перевыкатывает сервис**, даже правка документации.
-  Планы `free`: web-инстанс засыпает после ~15 минут простоя, бесплатный PostgreSQL удаляется
-  через 30 дней, если сервис не переведён на платный план.
+  **https://call-calendar-tkvm.onrender.com**, проверка — `GET /healthz`. Планы `free`:
+  web-инстанс засыпает после ~15 минут простоя, у бесплатного PostgreSQL срок `expiresAt`
+  через 30 дней (без платного плана база удаляется).
+- **push в `main` сам ничего не деплоит**, хотя в Blueprint `autoSync: true`, а у сервиса
+  `autoDeploy: yes` / `autoDeployTrigger: commit`: Render не подписан на события репозитория
+  (единственный webhook в GitHub — Hexlet, `https://hexlet.io/api/github_hooks`; проверка
+  `gh api repos/<owner>/<repo>/hooks`). Push `e263e00` не дал ни синки Blueprint
+  (`lastSync` остался 12:32), ни нового деплоя. Деплой вызывают вручную: Manual deploy
+  в Dashboard или MCP `trigger_deploy` (`update_environment_variables` тоже деплойрует).
+  Чтобы push перевыкатывал сервис, человек подключает репозиторий к Render
+  (Render GitHub App / Enable auto-sync в Dashboard).
 
 ## mise: что можно забыть на Windows
 

@@ -31,6 +31,8 @@ services:
       BOOKING_HORIZON_DAYS: ${BOOKING_HORIZON_DAYS:-14}
       # Справочники и схема из миграций, поэтому lifespan их не поднимает (AGENTS.md)
       AUTO_MIGRATE: "false"
+      # База здесь обязана быть: без неё миграции должны остановить контейнер (#22)
+      MIGRATE_STRICT: "true"
       DEBUG: ${DEBUG:-false}
       # Раздел Владельца существует, только когда заданы оба значения (ADR-0002):
       # задайте их в .env или в окружении, иначе /owner отвечает 404.
