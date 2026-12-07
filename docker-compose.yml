@@ -37,7 +37,9 @@ services:
       OWNER_USERNAME: ${OWNER_USERNAME:-}
       OWNER_PASSWORD: ${OWNER_PASSWORD:-}
     ports:
-      - "${PORT:-8000}:8000"
+      # Контейнер слушает 1212 (ENV PORT в Dockerfile); PORT окружения хоста выбирает,
+      # на каком порту открыть приложение снаружи.
+      - "${PORT:-1212}:1212"
 
 volumes:
   pgdata:

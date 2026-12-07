@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +21,18 @@ class Settings(BaseSettings):
     # раздела Владельца нет — его пути отвечают 404, а не предлагают вход.
     owner_username: str | None = None
     owner_password: str | None = None
+
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg_scheme(cls, url: str) -> str:
+        """Схема хостинга поднимается до asyncpg.
+
+        Render (render.yaml, свойство `connectionString`) подставляет DATABASE_URL
+        вида `postgresql://…`, а приложение и Alembic работают только async-движками.
+        """
+        if url.startswith("postgresql://"):
+            return "postgresql+asyncpg://" + url.removeprefix("postgresql://")
+        return url
 
     @property
     def owner_pair(self) -> tuple[str, str] | None:

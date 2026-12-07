@@ -30,13 +30,15 @@ FROM python:3.13-slim AS runtime
 # добавляют текущий каталог в sys.path, поэтому PYTHONPATH обязателен.
 # TZ: внутри контейнера UTC, а время пользователю приложение переводит в TIMEZONE.
 # AUTO_MIGRATE=false: схему поднимает Alembic в entrypoint, а не lifespan (продакшен).
+# PORT=1212: порт деплоя. Render направляет внешний трафик на порт из переменной PORT
+# (по умолчанию он ждёт 10000), поэтому render.yaml задаёт то же значение.
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     PYTHONPATH=/app \
     TZ=Etc/UTC \
     HOST=0.0.0.0 \
-    PORT=8000 \
+    PORT=1212 \
     AUTO_MIGRATE=false
 
 # Обычный пользователь: контейнеру не нужен root
@@ -57,11 +59,11 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 USER app
 
-EXPOSE 8000
+EXPOSE 1212
 
 # /healthz проверяет и HTTP, и подключение к базе (SELECT 1 в app/main.py).
-# Shell-форма CMD: ${PORT:-8000} должен подставить shell, а не Python.
+# Shell-форма CMD: ${PORT:-1212} должен подставить shell, а не Python.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${PORT:-8000}/healthz', timeout=3)"
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${PORT:-1212}/healthz', timeout=3)"
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

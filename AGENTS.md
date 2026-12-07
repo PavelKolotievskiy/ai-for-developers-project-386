@@ -23,6 +23,26 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   `docker-entrypoint.sh` должен оставаться с LF (`.gitattributes`), иначе он не исполняется
   внутри контейнера.
 
+## Деплой на Render
+
+- `render.yaml` в корне — Blueprint: веб-сервис из `Dockerfile` + PostgreSQL Render.
+  Render читает файл **из репозитория**, поэтому правки действуют только после push в `main`.
+- **Порт деплоя — 1212**: `PORT` в `render.yaml`, `ENV PORT`/`EXPOSE` в `Dockerfile` и
+  публикация в `docker-compose.yml` должны совпадать. Render направляет внешний трафик на порт
+  из переменной `PORT` (его дефолт — 10000), а снаружи сервис всё равно на HTTPS/443.
+  Локальный `mise run dev` и деплой Хекслета при этом остаются на `PORT` из окружения (8000).
+- `DATABASE_URL` Render отдаёт со схемой `postgresql://` — до `postgresql+asyncpg://` её
+  поднимает валидатор в `app/config.py` (проверка `tests/test_config_database_url.py`).
+- `OWNER_USERNAME`/`OWNER_PASSWORD` в Blueprint помечены `sync: false`: значение задают при
+  аппруве синка или на странице Environment сервиса, в репозитории пароля нет.
+- Render для агента — MCP-сервер `render` в **`opencode.json` этого проекта**
+  (`{env:RENDER_API_KEY}`, OAuth отключён: для OpenCode Render использует API-ключ). Ключ задают
+  в окружении процесса, который запускает OpenCode, и перезапускают фоновый сервис
+  (`opencode service restart`); проверка — `opencode mcp list`.
+- Проверка Blueprint без деплоя: `render blueprints validate render.yaml` (Render CLI). Деплой —
+  план синка и аппрув через MCP (`create_blueprint` → проверка плана → `approve_blueprint`);
+  аппрув только по явному разрешению пользователя.
+
 ## mise: что можно забыть на Windows
 
 - В `mise.toml` каждая задача — **одна строка** (можно через `&&`): mise 2026.12 на Windows
@@ -86,7 +106,7 @@ mise run format         # ruff format + ruff check --fix
 mise run e2e-setup      # extra e2e + Chromium: нужен только для браузерных проверок
 mise run e2e            # только браузерные проверки (без браузера пропустятся)
 mise run docker-build   # собрать Docker-образ приложения (нужен Docker)
-mise run docker-up      # приложение + PostgreSQL из docker-compose.yml: http://127.0.0.1:8000
+mise run docker-up      # приложение + PostgreSQL из docker-compose.yml: http://127.0.0.1:1212
 mise exec -- python -m pytest tests/test_slots.py            # один файл
 mise exec -- python -m pytest tests/test_slots.py::test_name # один тест
 ```
