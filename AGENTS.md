@@ -49,6 +49,9 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   тире «–». `B008` — идиома FastAPI `Depends()` в дефолтах. Не «чинить» эти игноры.
 - Сообщения коммитов — **Conventional Commits** с русским текстом: `feat:`, `fix:`
   (можно со скопом: `fix(ci):`), `chore:`, `docs:`, `test:` — как в истории репозитория.
+- **Коммит ссылается на тикет**: каждый коммит указывает номер GitHub-issues —
+  закрывающий коммит ставит `Closes #N`, частичный или не закрывающий — `Refs #N`
+  (см. `docs/agents/issue-tracker.md`).
 - `.gitattributes` нормализует всё в LF; в Windows-консоли кириллица в аргументах
   крокозябрами — коммитить через `git commit -F <файл>`.
 
