@@ -12,6 +12,16 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   и GitHub Actions на каждый push. Включить хук после clone: `mise run hooks` (`core.hooksPath = hooks`).
 - Деплой (Хекслет) запускает `Makefile`: `start` = `alembic upgrade head` + uvicorn на `PORT`
   (`PORT ?= 8000`). Не ломать `PORT`/`HOST` и цель `start`.
+- **Docker-образ**: `Dockerfile` (этап deps → этап runtime на `python:3.13-slim`) +
+  `docker-entrypoint.sh` (`alembic upgrade head`, потом uvicorn на `HOST`/`PORT`) +
+  `docker-compose.yml` (`db` и `web` из этого же образа). В образе и в compose
+  `AUTO_MIGRATE=false`: схема и справочники приходят из миграций, а не из lifespan.
+  Docker для `mise run check` не нужен и на машине разработчика обычно не стоит; сборку
+  делает `mise run docker-build`, а в CI образ собирается и запускается джобой `docker`.
+  Если Docker поставлен только внутри WSL Ubuntu (где нет mise), команды сборки дают из WSL:
+  `docker build -t call-calendar:0.1.0 .` и `docker compose up -d --build`.
+  `docker-entrypoint.sh` должен оставаться с LF (`.gitattributes`), иначе он не исполняется
+  внутри контейнера.
 
 ## mise: что можно забыть на Windows
 
@@ -75,6 +85,8 @@ mise run check          # линтер + тесты + миграции (то ж�
 mise run format         # ruff format + ruff check --fix
 mise run e2e-setup      # extra e2e + Chromium: нужен только для браузерных проверок
 mise run e2e            # только браузерные проверки (без браузера пропустятся)
+mise run docker-build   # собрать Docker-образ приложения (нужен Docker)
+mise run docker-up      # приложение + PostgreSQL из docker-compose.yml: http://127.0.0.1:8000
 mise exec -- python -m pytest tests/test_slots.py            # один файл
 mise exec -- python -m pytest tests/test_slots.py::test_name # один тест
 ```

@@ -1,12 +1,15 @@
 PORT ?= 8000
 HOST ?= 0.0.0.0
 
-.PHONY: help setup hooks db migrate dev start test lint format check migrations
+.PHONY: help setup hooks db docker-build docker-up docker-down migrate dev start test lint format check migrations
 
 help:
 	@echo "setup   - установить зависимости вместе с dev-инструментами"
 	@echo "hooks   - включить git-хуки из каталога hooks/"
 	@echo "db      - поднять PostgreSQL в docker compose"
+	@echo "docker-build - собрать Docker-образ приложения (call-calendar:0.1.0)"
+	@echo "docker-up - запустить приложение и PostgreSQL из docker-compose.yml"
+	@echo "docker-down - остановить контейнеры"
 	@echo "migrate - применить миграции (alembic upgrade head)"
 	@echo "dev     - запустить сервер с автоперезагрузкой"
 	@echo "start   - миграции + запуск сервера (используется для деплоя)"
@@ -24,6 +27,15 @@ hooks:
 
 db:
 	docker compose up -d db
+
+docker-build:
+	docker build -t call-calendar:0.1.0 -t call-calendar:latest .
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
 
 migrate:
 	alembic upgrade head

@@ -91,3 +91,59 @@ jobs:
 
       - name: Браузерные проверки
         run: mise run e2e
+
+  # Docker-образ приложения: собирает настоящий Docker на runner и тут же проверяет
+  # контейнер — миграции Alembic на PostgreSQL, HTML главной страницы и /healthz.
+  docker:
+    name: Docker-образ и запуск контейнера
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: call_calendar
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      IMAGE: call-calendar:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Собрать образ
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # --network host нужен, чтобы контейнер достал postgres-сервис: он опубликован
+      # на порту runner, а localhost внутри контейнера — не адрес хоста.
+      - name: Запустить контейнер и проверить сервис
+        run: |
+          docker run -d --name call-calendar --network host \
+            -e DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/call_calendar \
+            -e AUTO_MIGRATE=false -e TIMEZONE=Europe/Moscow \
+            "$IMAGE"
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/healthz; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/healthz
+          curl -fsS http://127.0.0.1:8000/ | grep -q 'href="/book"'
+          docker inspect --format '{{json .State.Health}}' call-calendar
+
+      - name: Логи контейнера при ошибке
+        if: failure()
+        run: docker logs call-calendar

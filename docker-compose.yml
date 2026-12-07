@@ -15,5 +15,29 @@ services:
       timeout: 5s
       retries: 10
 
+  # Приложение из Dockerfile: entrypoint делает `alembic upgrade head` и запускает
+  # uvicorn на HOST/PORT — то же, что `mise run start` и деплой Хекслета.
+  web:
+    build: .
+    image: call-calendar:0.1.0
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/call_calendar
+      TIMEZONE: ${TIMEZONE:-Europe/Moscow}
+      SLOT_STEP_MINUTES: ${SLOT_STEP_MINUTES:-5}
+      SLOT_LEAD_MINUTES: ${SLOT_LEAD_MINUTES:-30}
+      BOOKING_HORIZON_DAYS: ${BOOKING_HORIZON_DAYS:-14}
+      # Справочники и схема из миграций, поэтому lifespan их не поднимает (AGENTS.md)
+      AUTO_MIGRATE: "false"
+      DEBUG: ${DEBUG:-false}
+      # Раздел Владельца существует, только когда заданы оба значения (ADR-0002):
+      # задайте их в .env или в окружении, иначе /owner отвечает 404.
+      OWNER_USERNAME: ${OWNER_USERNAME:-}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-}
+    ports:
+      - "${PORT:-8000}:8000"
+
 volumes:
   pgdata:

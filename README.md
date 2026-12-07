@@ -67,6 +67,48 @@ mise run watch          # фоновый процесс: проверки пер
 mise run start          # миграции + запуск сервера, как это делает деплой
 ```
 
+## Docker-образ
+
+Образ описан в `Dockerfile` и собирается в два этапа: на первом в `/opt/venv` ставятся
+runtime-зависимости из `pyproject.toml` (dev- и e2e-extra в образ не попадают), на втором
+в лёгкий `python:3.13-slim` кладутся venv, код `app/` и миграции `alembic/`. Контейнер
+работает под пользовательским аккаунтом `app`, а его entrypoint повторяет деплой:
+`alembic upgrade head`, затем `uvicorn app.main:app` на `HOST`/`PORT` (по умолчанию
+`0.0.0.0:8000`). Схему и справочники даёт миграция 0001, поэтому в образе
+`AUTO_MIGRATE=false`. В образе есть `HEALTHCHECK` на `/healthz` — он проверяет и HTTP, и
+подключение к базе.
+
+```bash
+mise run docker-build           # docker build -t call-calendar:0.1.0 -t call-calendar:latest .
+docker compose up -d --build    # приложение + PostgreSQL: http://127.0.0.1:8000
+mise run docker-down            # остановить контейнеры
+```
+
+`docker compose` поднимает `postgres:17` и приложение, которое ждёт готовности базы
+(`depends_on: db: condition: service_healthy`). Раздел Владельца включится, если
+`OWNER_USERNAME` и `OWNER_PASSWORD` заданы в `.env` или в окружении запуска; без них
+`/owner` отвечает 404. Аргументы после команды доходят до uvicorn:
+
+```bash
+docker run --rm call-calendar:0.1.0 --reload   # сервер с автоперезагрузкой в контейнере
+```
+
+CI собирает этот же образ отдельной джобой `docker` и запускает контейнер на
+PostgreSQL-сервисе: так проверяются миграции Alembic, главная страница и `/healthz`.
+
+Docker нужен той оболочке, где вы даёте команды. `mise run docker-build` и
+`mise run docker-down` работают там, где стоят и `mise`, и `docker` (например в Linux или в
+Windows с Docker Desktop). Если Docker поставлен только внутри WSL Ubuntu, а `mise` — только
+в Windows, собирайте образ из WSL теми же командами напрямую:
+
+```bash
+wsl -d Ubuntu                                   # внутри WSL:
+cd /mnt/d/git/ai-for-developers-project-386
+docker build -t call-calendar:0.1.0 -t call-calendar:latest .
+docker compose up -d --build                    # http://127.0.0.1:8000 из Windows тоже доступен
+docker compose down
+```
+
 ## Проверки
 
 Все проверки собраны в одну команду — её же запускает git-хук перед коммитом и
@@ -229,6 +271,9 @@ mise.toml              # версия Python, .venv и задачи проект
 hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
 .github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета
 Makefile               # те же команды без mise
+Dockerfile             # Docker-образ приложения: этап deps + этап runtime (python:3.13-slim)
+docker-entrypoint.sh   # entrypoint образа: alembic upgrade head, потом uvicorn
+docker-compose.yml     # db (postgres:17) и web (собранный образ приложения)
 ```
 
 ## Что настроено по умолчанию

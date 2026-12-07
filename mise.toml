@@ -71,6 +71,18 @@ description = "Миграции и запуск сервера (то же, чт�
 env = { AUTO_MIGRATE = "false" }
 run = "alembic upgrade head && python -c \"import os, uvicorn; uvicorn.run('app.main:app', host=os.environ.get('HOST', '0.0.0.0'), port=int(os.environ.get('PORT', 8000)))\""
 
+[tasks.docker-build]
+description = "Собрать Docker-образ приложения (нужен Docker); тег call-calendar:0.1.0"
+run = "docker build -t call-calendar:0.1.0 -t call-calendar:latest ."
+
+[tasks.docker-up]
+description = "Поднять образ вместе с PostgreSQL из docker-compose.yml и собрать его при необходимости"
+run = "docker compose up -d --build"
+
+[tasks.docker-down]
+description = "Остановить контейнеры приложения и базы"
+run = "docker compose down"
+
 [tasks.watch]
 description = "Фоновый процесс: перезапускать проверки при изменении кода"
 run = "mise watch check --glob 'app/**/*.py' --glob 'tests/**/*.py'"
