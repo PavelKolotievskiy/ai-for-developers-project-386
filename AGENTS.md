@@ -24,11 +24,15 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   внутри контейнера.
 - **`MIGRATE_STRICT`** (`true` в `render.yaml` и `docker-compose.yml`, не задан в образе):
   с `true` неудачный `alembic upgrade head` останавливает контейнер. Без него entrypoint
-  только предупреждает и всё равно запускает uvicorn — так проверенный образом переживает
-  запуск без базы. Проверка Хекслета поднимает образ **без PostgreSQL и без `DATABASE_URL`**
-  (в её логах видно `docker run … -e PORT=8080 calendar-slot-code:local`), и без этой
-  опции контейнер умирал на alembic, а hexlet-check падал на
-  «dependency app failed to start». Джоба `docker` в CI проверяет оба поведения (#22).
+  несколько раз повторяет миграции (`MIGRATE_ATTEMPTS`/`MIGRATE_RETRY_SECONDS`), затем
+  переключает `DATABASE_URL` на запасной SQLite-файл (`SQLITE_FALLBACK_URL`) и всё равно
+  запускает uvicorn — так проверенный образом переживает запуск без базы. Проверка Хекслета
+  поднимает образ **без PostgreSQL и без `DATABASE_URL`** (в её логах видно
+  `docker run … -e PORT=8080 calendar-slot-code:local`), и без этой опции контейнер умирал
+  на alembic, а hexlet-check падал на «dependency app failed to start». Джоба `docker` в CI
+  проверяет оба поведения (#22). **Запасная база — только для такого запуска: в SQLite нет
+  `EXCLUDE`-ограничения `bookings_no_overlap`, поэтому в продакшене (`MIGRATE_STRICT=true`)
+  PostgreSQL обязательна.**
 
 ## Деплой на Render
 

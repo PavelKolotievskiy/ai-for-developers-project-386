@@ -34,7 +34,8 @@ FROM python:3.13-slim AS runtime
 # (по умолчанию он ждёт 10000), поэтому render.yaml задаёт то же значение.
 # MIGRATE_STRICT в образе не задан: со значением true entrypoint роняет контейнер при
 # сбое миграций (так задано в render.yaml и docker-compose.yml), без него миграции только
-# предупреждают — образу нужно переживать запуск там, где базы нет (проверка Хекслета).
+# предупреждают, DATABASE_URL переключается на запасной SQLite-файл, и сервер поднимается
+# всё равно — образу нужно переживать запуск там, где базы нет (проверка Хекслета, #22).
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
@@ -59,6 +60,10 @@ COPY --chown=app:app app/ app/
 COPY --chown=app:app docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Каталог для запасной SQLite-базы entrypoint: сам /app создан сборкой от root, поэтому
+# писать в него пользователь app не может — каталог создаёт и отдаёт сборка.
+RUN mkdir -p /app/data && chown app:app /app/data
 
 USER app
 

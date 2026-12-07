@@ -22,6 +22,10 @@ dependencies = [
     "greenlet>=3.1",
     # IANA-часовые пояса: на Windows своей базы zoneinfo нет
     "tzdata>=2024.2",
+    # Запасная база entrypoint: когда PostgreSQL недоступна и MIGRATE_STRICT не задан,
+    # контейнер уходит на SQLite-файл (миграции совместимы, см. #22). Нужна и в образе,
+    # и тестам (tests/conftest.py поднимает SQLite).
+    "aiosqlite>=0.20",
 ]
 
 [project.optional-dependencies]
@@ -29,7 +33,6 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "httpx>=0.28",
-    "aiosqlite>=0.20",
     "ruff>=0.8",
 ]
 # Браузерные проверки (tests/test_browser_*.py). Без этого extra они пропускаются,
