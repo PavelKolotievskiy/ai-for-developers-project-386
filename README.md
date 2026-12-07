@@ -74,13 +74,13 @@ runtime-зависимости из `pyproject.toml` (dev- и e2e-extra в об�
 в лёгкий `python:3.13-slim` кладутся venv, код `app/` и миграции `alembic/`. Контейнер
 работает под пользовательским аккаунтом `app`, а его entrypoint повторяет деплой:
 `alembic upgrade head`, затем `uvicorn app.main:app` на `HOST`/`PORT` (по умолчанию
-`0.0.0.0:8000`). Схему и справочники даёт миграция 0001, поэтому в образе
-`AUTO_MIGRATE=false`. В образе есть `HEALTHCHECK` на `/healthz` — он проверяет и HTTP, и
-подключение к базе.
+`0.0.0.0:1212` — порт деплоя, см. раздел «Деплой на Render»). Схему и справочники даёт
+миграция 0001, поэтому в образе `AUTO_MIGRATE=false`. В образе есть `HEALTHCHECK` на
+`/healthz` — он проверяет и HTTP, и подключение к базе.
 
 ```bash
 mise run docker-build           # docker build -t call-calendar:0.1.0 -t call-calendar:latest .
-docker compose up -d --build    # приложение + PostgreSQL: http://127.0.0.1:8000
+docker compose up -d --build    # приложение + PostgreSQL: http://127.0.0.1:1212
 mise run docker-down            # остановить контейнеры
 ```
 
@@ -105,9 +105,23 @@ Windows с Docker Desktop). Если Docker поставлен только вн
 wsl -d Ubuntu                                   # внутри WSL:
 cd /mnt/d/git/ai-for-developers-project-386
 docker build -t call-calendar:0.1.0 -t call-calendar:latest .
-docker compose up -d --build                    # http://127.0.0.1:8000 из Windows тоже доступен
+docker compose up -d --build                    # http://127.0.0.1:1212 из Windows тоже доступен
 docker compose down
 ```
+
+## Деплой на Render
+
+`render.yaml` описывает Blueprint: веб-сервис из этого `Dockerfile` и PostgreSQL Render.
+Приложение слушает `0.0.0.0:$PORT`, порт деплоя — **1212**: он задан в Blueprint и совпадает
+с `ENV PORT`/`EXPOSE` в образе и публикацией в `docker-compose.yml`. Снаружи сервис доступен
+по HTTPS на 443, а 1212 — порт внутри Render, куда платформа направляет трафик по переменной
+`PORT` (её собственный дефолт — 10000). Blueprint читается из репозитория, поэтому его правки
+действуют только после push в `main`; проверить файл без деплоя можно командой
+`render blueprints validate render.yaml`. Пароли Владельца в `render.yaml` не хранятся: они
+помечены `sync: false` и задаются при аппруве синка или на странице Environment сервиса.
+
+Доступ к Render для агента — MCP-сервер `render` из `opencode.json` этого проекта; он читает
+`RENDER_API_KEY` из окружения, поэтому ключ задают до запуска OpenCode.
 
 ## Проверки
 

@@ -113,6 +113,9 @@ jobs:
           --health-retries 5
     env:
       IMAGE: call-calendar:${{ github.sha }}
+      # Порт деплоя: контейнер слушает его по умолчанию (ENV PORT в Dockerfile).
+      # Проверка идёт на том же порту, чтобы смена PORT в образе не осталась незамеченной.
+      APP_PORT: 1212
     steps:
       - uses: actions/checkout@v7
 
@@ -134,14 +137,14 @@ jobs:
         run: |
           docker run -d --name call-calendar --network host \
             -e DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/call_calendar \
-            -e AUTO_MIGRATE=false -e TIMEZONE=Europe/Moscow \
+            -e AUTO_MIGRATE=false -e TIMEZONE=Europe/Moscow -e PORT=$APP_PORT \
             "$IMAGE"
           for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8000/healthz; then break; fi
+            if curl -fsS "http://127.0.0.1:$APP_PORT/healthz"; then break; fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8000/healthz
-          curl -fsS http://127.0.0.1:8000/ | grep -q 'href="/book"'
+          curl -fsS "http://127.0.0.1:$APP_PORT/healthz"
+          curl -fsS "http://127.0.0.1:$APP_PORT/" | grep -q 'href="/book"'
           docker inspect --format '{{json .State.Health}}' call-calendar
 
       - name: Логи контейнера при ошибке
