@@ -2,16 +2,27 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
+import socket
 import sys
+import threading
+import time
+from base64 import b64encode
 from collections.abc import AsyncIterator, Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 import pytest
+import uvicorn
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
+
+if TYPE_CHECKING:  # playwright ставится extra `e2e`; в рантайме импорт делают сами фикстуры
+    from playwright.sync_api import Browser, BrowserContext, Page
 
 # Тестам не нужен запущенный PostgreSQL: по умолчанию это SQLite-файл pytest.db.
 # TEST_DATABASE_URL переключает тесты на настоящий PostgreSQL (так работает CI).
@@ -39,7 +50,7 @@ from app.config import get_settings  # noqa: E402
 from app.db import create_engine  # noqa: E402
 from app.main import app, lifespan  # noqa: E402
 from app.models import Base  # noqa: E402
-from app.seed import seed_defaults  # noqa: E402
+from app.seed import EVENT_TYPE_ROWS, seed_defaults  # noqa: E402
 from app.time_utils import date_local, to_utc  # noqa: E402
 
 get_settings.cache_clear()
@@ -280,3 +291,213 @@ def _assert_guest_vocabulary(page: str) -> None:
 def guest_vocabulary() -> Callable[[str], None]:
     """Общая проверка слов гостевых страниц: один список основ на все тесты."""
     return _assert_guest_vocabulary
+
+
+# --- Браузерные проверки -------------------------------------------------------
+# Проверки в настоящем Chromium (Playwright): Гость и Владелец кликают по тем же
+# страницам, что человек, — ссылки шагов, кнопки, формы, ответы на отказ.
+#
+# Сервер поднят в этом же процессе (uvicorn в фоновой нити) и работает с тем же
+# объектом `app`: фиксированные часы (`frozen_now`) и тестовая база действуют и для
+# браузера, поэтому проверка не зависит ни от времени запуска, ни от PostgreSQL.
+#
+# Без extra `e2e` и скачанного браузера эти проверки пропускаются — так
+# `mise run check` остаётся быстрым. Ставить браузер: `mise run e2e-setup`.
+
+
+def _chromium_path() -> str | None:
+    """Путь к Chromium или None: extra не поставлен либо браузер не скачан."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None
+    try:
+        with sync_playwright() as playwright:
+            path = Path(playwright.chromium.executable_path)
+        # Скачанный браузер — иначе проверка падает на запуске вместо пропуска.
+        return str(path) if path.is_file() else None
+    except Exception:  # любой отказ драйвера значит «браузера нет»
+        return None
+
+
+@pytest.fixture(scope="session")
+def chromium() -> str:
+    """Chromium для браузерных проверок; без него они пропускаются всей группой."""
+    path = _chromium_path()
+    if path is None:
+        pytest.skip("нужен Chromium: mise run e2e-setup (extra e2e + playwright install)")
+    return path
+
+
+@pytest.fixture
+def browser(chromium: str) -> Iterator[Browser]:
+    """Chromium на каждую браузерную проверку, а не на сессию.
+
+    Синхронный Playwright держит свой event loop в главной нити всё время, открыт ли он:
+    переживёт тест — и следующим проверкам pytest-asyncio не поднять собственный цикл.
+    """
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        launched = playwright.chromium.launch()
+        try:
+            yield launched
+        finally:
+            launched.close()
+
+
+def _free_port() -> int:
+    """Порт, который никто не держит: два прогона тестов не мешают друг другу."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@pytest.fixture(scope="session")
+def live_server(schema: None) -> Iterator[str]:
+    """HTTP-адрес приложения, поднятого в фоновой нити этого процесса.
+
+    Тот же `app` и те же модули, что у остальных тестов: подменённые часы и тестовая база
+    остаются в силе, поэтому браузер ходит по сервису как человек, но «сегодня» у проверки
+    всегда одно и то же. Лифспан запускается вместе с сервером и сеет справочники.
+    """
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, name="live-app", daemon=True)
+    thread.start()
+
+    deadline = time.monotonic() + 30
+    while not server.started:
+        if not thread.is_alive() or time.monotonic() > deadline:
+            raise RuntimeError("приложение для браузерных проверок не поднялось")
+        time.sleep(0.05)
+
+    yield f"http://127.0.0.1:{port}"
+
+    server.should_exit = True
+    thread.join(timeout=15)
+
+
+@pytest.fixture
+def live_data(live_server: str) -> None:
+    """Пустые таблицы и справочники заново перед каждой браузерной проверкой.
+
+    `_clear_data` вычищает и справочники, а лифспан сервера сидит их один раз при старте —
+    поэтому справочники садим здесь, перед каждым тестом.
+
+    Корутина уходит в отдельную нить: синхронный Playwright держит свой event loop в главной
+    нити, и `asyncio.run()` там уже не поднять.
+    """
+
+    async def prepare() -> None:
+        await _clear_data()
+        test_engine = create_engine(os.environ["DATABASE_URL"])
+        try:
+            session_factory = async_sessionmaker(test_engine, expire_on_commit=False)
+            async with session_factory() as db_session:
+                await seed_defaults(db_session)
+        finally:
+            await test_engine.dispose()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(lambda: asyncio.run(prepare())).result()
+
+
+@pytest.fixture
+def page_factory(live_server: str, live_data: None, browser: Browser) -> Iterator[Callable]:
+    """Открыть страницу приложения в Chromium; лишние контексты закрывает после теста.
+
+    Нужен проверкам, которые сравнивают две роли одновременно: Гость и Владелец видят
+    сервис разными глазами и не должны мешать друг другу.
+    """
+    contexts: list[BrowserContext] = []
+
+    def open_page(**kwargs) -> Page:
+        context = browser.new_context(base_url=live_server, **kwargs)
+        contexts.append(context)
+        return context.new_page()
+
+    yield open_page
+
+    for context in contexts:
+        context.close()
+
+
+@pytest.fixture
+def page(page_factory: Callable) -> Page:
+    """Гостевая страница в Chromium: адрес сервиса задан базой контекста, дальше — только пути."""
+    return page_factory()
+
+
+@pytest.fixture
+def owner_page(page_factory: Callable, owner_credentials: tuple[str, str]) -> Page:
+    """Страница раздела Владельца с той же общей парой, что использует `owner_client`."""
+    username, password = owner_credentials
+    token = b64encode(f"{username}:{password}".encode()).decode("ascii")
+    return page_factory(extra_http_headers={"Authorization": f"Basic {token}"})
+
+
+#: Форматы, которые сеит приложение (`app/seed.py`): браузерные проверки берут названия
+#: отсюда, чтобы не держать второй список ссылок и подписей.
+SEED_LABELS = {row["slug"]: row["label"] for row in EVENT_TYPE_ROWS}
+
+
+@pytest.fixture
+def seeded_formats() -> dict[str, str]:
+    """slug → название Формата, которое видит Гость: один источник с приложением."""
+    return SEED_LABELS
+
+
+@pytest.fixture
+def book_first_slot(seeded_formats: dict[str, str]) -> Callable[..., dict[str, str]]:
+    """Провести Гостя по всем шагам записи и вернуть занятое время.
+
+    Помощник проверкам, которым нужна уже сделанная Запись: повестка Владельца, отказ
+    занятого времени, исчезнувший вариант в календаре. Возвращает slug Формата, дату,
+    начало в том виде, в котором его принимает форма, начало как его видит Гость («10:30»)
+    и адрес личной ссылки Записи.
+    """
+
+    def book(
+        page: Page,
+        *,
+        format_slug: str = "meeting30",
+        guest_name: str = "Аня Петрова",
+        guest_email: str = "anya@example.com",
+        guest_comment: str | None = None,
+    ) -> dict[str, str]:
+        from playwright.sync_api import expect
+
+        page.goto("/book")
+        page.get_by_role("link", name=seeded_formats[format_slug]).click()
+        expect(page).to_have_url(re.compile(r"/book/calendar"))
+
+        chosen_date = page.input_value("input[name='date']")
+        slot = page.locator("a.slot").first
+        expect(slot).to_be_visible()
+        starts_text = slot.locator("strong").inner_text()
+        slot.click()
+        expect(page).to_have_url(re.compile(r"/book/confirm"))
+
+        slug = page.input_value("input[name='event_type']")
+        starts_at = page.input_value("input[name='starts_at']")
+
+        page.get_by_label("Имя").fill(guest_name)
+        page.get_by_label("Email").fill(guest_email)
+        if guest_comment is not None:
+            page.get_by_label("Комментарий").fill(guest_comment)
+        page.get_by_role("button", name="Подтвердить запись").click()
+
+        expect(page.locator("h1")).to_have_text("Вы записаны")
+
+        return {
+            "slug": slug,
+            "date": chosen_date,
+            "starts_at": starts_at,
+            "starts_text": starts_text,
+            "guest_name": guest_name,
+            "guest_email": guest_email,
+            "personal_url": page.url,
+        }
+
+    return book

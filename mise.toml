@@ -31,9 +31,18 @@ description = "Отформатировать код и применить ав�
 run = "ruff format . && ruff check --fix ."
 
 [tasks.test]
-description = "Тесты; без TEST_DATABASE_URL идут на SQLite, PostgreSQL не нужен"
+description = "Тесты; без TEST_DATABASE_URL идут на SQLite, PostgreSQL не нужен; браузерные прогоняются, если стоит Chromium"
 wait_for = ["lint"]
 run = "pytest"
+
+[tasks.e2e-setup]
+description = "Поставить extra e2e и Chromium: без них браузерные проверки пропускаются"
+run = "python -m pip install -e \".[dev,e2e]\" && playwright install chromium"
+
+[tasks.e2e]
+description = "Только браузерные проверки в Chromium (нужен mise run e2e-setup)"
+wait_for = ["lint"]
+run = "pytest -m browser"
 
 [tasks.migrate]
 description = "Применить миграции к базе из DATABASE_URL"
@@ -50,7 +59,7 @@ env = { DATABASE_URL = "sqlite+aiosqlite:///migrate-check.db", AUTO_MIGRATE = "f
 run = "alembic upgrade head && alembic downgrade base && python -c \"import pathlib; pathlib.Path('migrate-check.db').unlink(missing_ok=True)\""
 
 [tasks.check]
-description = "Все проверки: линтер, тесты, миграции"
+description = "Все проверки: линтер, тесты, миграции; браузерные тесты без Chromium пропускаются"
 depends = ["lint", "test", "migrations"]
 
 [tasks.dev]

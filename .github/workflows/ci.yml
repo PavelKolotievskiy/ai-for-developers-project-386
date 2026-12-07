@@ -71,3 +71,23 @@ jobs:
       # Тесты идут на этой же PostgreSQL: TEST_DATABASE_URL подхвачена из окружения
       - name: Тесты на PostgreSQL
         run: mise run test
+
+  # Браузерные проверки в настоящем Chromium. В остальных джобах их нет: там не стоит
+  # браузер, и тесты пропускаются сами (tests/test_browser_*.py).
+  browser:
+    name: Проверки в браузере (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v5
+
+      - name: Установить зависимости и Chromium
+        run: |
+          mise run setup
+          mise exec -- python -m pip install -e ".[e2e]"
+          mise exec -- playwright install-deps chromium
+          mise exec -- playwright install chromium
+
+      - name: Браузерные проверки
+        run: mise run e2e

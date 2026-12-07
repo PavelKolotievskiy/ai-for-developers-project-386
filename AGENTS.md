@@ -35,6 +35,17 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
 - Схема поднимается один раз на сессию фикстурой `schema`; перед каждым тестом очищаются
   только строки. Session-scoped async-фикстура с pytest-asyncio даёт ScopeMismatch —
   `schema` сделана синхронной обёрткой над `asyncio.run`.
+- Браузерные проверки — `tests/test_browser_*.py`, маркер `browser` (Playwright + Chromium,
+  только Chromium). Без extra `e2e` и скачанного браузера они **пропускаются**, поэтому
+  `mise run check` не требует браузера; в CI их по-настоящему гоняет отдельная джоба `browser`.
+  Поставить браузер: `mise run e2e-setup`; прогнать только их: `mise run e2e`.
+- Браузерный сервер поднят **в этом же процессе** pytest (uvicorn `Server` в фоновой нити
+  поверх того же `app`) — иначе `frozen_now` и тестовая база до запросов браузера не дойдут.
+  Фикстуру `browser` не делать session-scoped: синхронный Playwright держит свой event loop
+  в главной нити, и следующим проверкам pytest-asyncio не поднять собственный цикл
+  (`asyncio.run() cannot be called from a running event loop`). Справочники перед каждой
+  браузерной проверкой садит `live_data`: `_clear_data` вычищает и справочники, а лифспан
+  сервера сидит их один раз при старте.
 
 ## Код, который выглядит странно, но он такой нужен
 
@@ -62,6 +73,8 @@ mise run dev            # сервер с автоперезагрузкой, ht
 mise run watch          # перезапускать проверки при правке app/ и tests/
 mise run check          # линтер + тесты + миграции (то же, что хук и CI)
 mise run format         # ruff format + ruff check --fix
+mise run e2e-setup      # extra e2e + Chromium: нужен только для браузерных проверок
+mise run e2e            # только браузерные проверки (без браузера пропустятся)
 mise exec -- python -m pytest tests/test_slots.py            # один файл
 mise exec -- python -m pytest tests/test_slots.py::test_name # один тест
 ```
