@@ -11,6 +11,8 @@ htmlcov/
 .env
 *.db
 *.sqlite3
+# журналы SQLite, которые оставляет прогон тестов (pytest.db-journal)
+*-journal
 
 dist/
 build/
