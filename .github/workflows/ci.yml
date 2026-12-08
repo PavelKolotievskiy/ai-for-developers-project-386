@@ -16,9 +16,10 @@ permissions:
   contents: read
 
 jobs:
-  # Те же проверки, что делает `mise run check` и git-хук перед коммитом.
+  # Те же проверки, что делает `mise run check` и git-хук перед коммитом: линтер,
+  # HTTP-тесты, браузерные проверки Playwright и миграции — в одном прогоне.
   checks:
-    name: Линтер, тесты и миграции
+    name: Линтер, HTTP- и браузерные тесты, миграции
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -26,8 +27,13 @@ jobs:
       # mise.toml задаёт версию Python, .venv и задачи проекта
       - uses: jdx/mise-action@v5
 
-      - name: Установить зависимости
-        run: mise run setup
+      # extra e2e + Chromium: с ними фаза `pytest -m browser` правда гоняет браузер,
+      # а не пропускается, как на машине разработчика без браузера. install-deps ставит
+      # системные библиотеки, нужные Chromium на Ubuntu.
+      - name: Установить зависимости и Chromium
+        run: |
+          mise run e2e-setup
+          mise exec -- playwright install-deps chromium
 
       - name: Все проверки
         run: mise run check
@@ -68,29 +74,11 @@ jobs:
           mise run migrate-rollback
           mise run migrate
 
-      # Тесты идут на этой же PostgreSQL: TEST_DATABASE_URL подхвачена из окружения
-      - name: Тесты на PostgreSQL
+      # HTTP-тесты идут на этой же PostgreSQL: TEST_DATABASE_URL подхвачена из окружения.
+      # Браузерная фаза здесь не нужна: Chromium стоит в джобе checks, где `mise run check`
+      # и гоняет Playwright.
+      - name: HTTP-тесты на PostgreSQL
         run: mise run test
-
-  # Браузерные проверки в настоящем Chromium. В остальных джобах их нет: там не стоит
-  # браузер, и тесты пропускаются сами (tests/test_browser_*.py).
-  browser:
-    name: Проверки в браузере (Chromium)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: jdx/mise-action@v5
-
-      - name: Установить зависимости и Chromium
-        run: |
-          mise run setup
-          mise exec -- python -m pip install -e ".[e2e]"
-          mise exec -- playwright install-deps chromium
-          mise exec -- playwright install chromium
-
-      - name: Браузерные проверки
-        run: mise run e2e
 
   # Docker-образ приложения: собирает настоящий Docker на runner и тут же проверяет
   # контейнер — миграции Alembic на PostgreSQL, HTML главной страницы и /healthz.

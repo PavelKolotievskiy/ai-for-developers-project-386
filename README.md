@@ -149,28 +149,35 @@ Entrypoint контейнера сначала делает `alembic upgrade hea
 GitHub Actions на каждый push:
 
 ```bash
-mise run check          # ruff + pytest + миграции Alembic
+mise run check          # ruff + pytest (HTTP и Playwright) + миграции Alembic
 ```
 
 | Команда | Что делает |
 | --- | --- |
-| `mise run check` | все проверки: линтер, тесты, миграции |
+| `mise run check` | все проверки: линтер, HTTP-тесты, браузерные проверки Playwright, миграции |
 | `mise run lint` | `ruff check .` и `ruff format --check .` |
 | `mise run format` | форматирует код и применяет автоисправления ruff |
-| `mise run test` | pytest; без `TEST_DATABASE_URL` идёт на SQLite-файле |
+| `mise run test` | HTTP-тесты (`pytest -m "not browser"`); без `TEST_DATABASE_URL` идёт на SQLite-файле |
+| `mise run e2e` | браузерные проверки в Chromium (`pytest -m browser`); без браузера пропускаются |
+| `mise run e2e-setup` | ставит extra `e2e` и скачивает Chromium |
 | `mise run migrations` | `alembic upgrade head` и откат на отдельной базе |
 | `mise run migrate` | применить миграции к базе из `DATABASE_URL` |
 | `mise run hooks` | включает git-хуки из каталога `hooks/` |
 | `mise run setup` | ставит зависимости в `.venv` |
 
+Браузерная фаза — часть `mise run check`, но Chromium для неё необязателен: без extra `e2e`
+и скачанного браузера проверки на `tests/test_browser_*.py` пропускаются.
+
 Хук `hooks/pre-commit` вызывает `mise run check`, поэтому коммит с красным линтером
 или падающим тестом не проходит. Включить его после clone: `mise run hooks`.
 
-CI (`.github/workflows/ci.yml`) на каждый push делает две вещи:
+CI (`.github/workflows/ci.yml`) на каждый push делает три вещи:
 
-- `mise run check` на Ubuntu, как и локально;
-- тесты и миграции на настоящем PostgreSQL — так проверяется схема из миграций
-  и ограничение `EXCLUDE`, которое существует только на PostgreSQL.
+- `mise run check` на Ubuntu, как и локально; джоба `checks` перед этим ставит extra `e2e`
+  и Chromium, поэтому браузерные проверки выполняются в этом же прогоне, а не пропускаются;
+- HTTP-тесты и миграции на настоящем PostgreSQL — так проверяется схема из миграций
+  и ограничение `EXCLUDE`, которое существует только на PostgreSQL;
+- сборку Docker-образа и запуск контейнера с PostgreSQL.
 
 То же локально, если есть Docker:
 

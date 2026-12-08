@@ -301,8 +301,8 @@ def guest_vocabulary() -> Callable[[str], None]:
 # объектом `app`: фиксированные часы (`frozen_now`) и тестовая база действуют и для
 # браузера, поэтому проверка не зависит ни от времени запуска, ни от PostgreSQL.
 #
-# Без extra `e2e` и скачанного браузера эти проверки пропускаются — так
-# `mise run check` остаётся быстрым. Ставить браузер: `mise run e2e-setup`.
+# Без extra `e2e` и скачанного браузера эти проверки пропускаются — так `mise run check`
+# работает и без Chromium. Ставить браузер: `mise run e2e-setup`.
 
 
 def _chromium_path() -> str | None:

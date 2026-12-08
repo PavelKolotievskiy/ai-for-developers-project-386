@@ -1,7 +1,7 @@
 PORT ?= 8000
 HOST ?= 0.0.0.0
 
-.PHONY: help setup hooks db docker-build docker-up docker-down migrate dev start test lint format check migrations
+.PHONY: help setup hooks db docker-build docker-up docker-down migrate dev start test e2e-setup e2e lint format check migrations
 
 help:
 	@echo "setup   - установить зависимости вместе с dev-инструментами"
@@ -13,14 +13,23 @@ help:
 	@echo "migrate - применить миграции (alembic upgrade head)"
 	@echo "dev     - запустить сервер с автоперезагрузкой"
 	@echo "start   - миграции + запуск сервера (используется для деплоя)"
-	@echo "test    - запустить тесты"
+	@echo "test    - HTTP-тесты (pytest без браузера)"
+	@echo "e2e-setup - поставить extra e2e и Chromium: без них e2e пропускается"
+	@echo "e2e     - браузерные проверки в Chromium (Playwright)"
 	@echo "lint    - проверка кода"
 	@echo "format  - форматирование кода"
 	@echo "migrations - поднять и откатить миграции на отдельной базе"
-	@echo "check   - все проверки: lint, test, migrations (то же делает CI и хук)"
+	@echo "check   - все проверки: lint, test, e2e, migrations (то же делает CI и хук)"
 
 setup:
 	python -m pip install -e ".[dev]"
+
+e2e-setup:
+	python -m pip install -e ".[dev,e2e]"
+	python -m playwright install chromium
+
+e2e:
+	pytest -m browser
 
 hooks:
 	git config core.hooksPath hooks
@@ -48,7 +57,7 @@ start:
 	uvicorn app.main:app --host $(HOST) --port $(PORT)
 
 test:
-	pytest
+	pytest -m "not browser"
 
 lint:
 	ruff check .
@@ -63,4 +72,4 @@ migrations:
 	DATABASE_URL=sqlite+aiosqlite:///migrate-check.db AUTO_MIGRATE=false alembic downgrade base
 	rm -f migrate-check.db
 
-check: lint test migrations
+check: lint test e2e migrations

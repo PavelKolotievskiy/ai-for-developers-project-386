@@ -7,9 +7,12 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
 
 - **Не редактировать, не переименовывать и не удалять `.github/workflows/hexlet-check.yml`** —
   служебный файл Хекслета. Свои workflow можно добавлять (`ci.yml`).
-- Все проверки собраны в одну команду: **`mise run check`** = lint → test → migrations
-  (порядок задан `wait_for` в `mise.toml`). Её же вызывает git-хук `hooks/pre-commit`
-  и GitHub Actions на каждый push. Включить хук после clone: `mise run hooks` (`core.hooksPath = hooks`).
+- Все проверки собраны в одну команду: **`mise run check`** = lint → HTTP-тесты
+  (`pytest -m "not browser"`) → браузерные проверки Playwright (`pytest -m browser`) → миграции
+  (порядок задан `wait_for` в `mise.toml`). Её же вызывают git-хук `hooks/pre-commit` и джоба
+  `checks` в GitHub Actions на каждый push. Включить хук после clone: `mise run hooks`
+  (`core.hooksPath = hooks`). Chromium для команды не обязателен: без браузера фаза Playwright
+  пропускается; если браузер стоит локально, хук гоняет её вместе с остальным и коммит идёт дольше.
 - Деплой (Хекслет) запускает `Makefile`: `start` = `alembic upgrade head` + uvicorn на `PORT`
   (`PORT ?= 8000`). Не ломать `PORT`/`HOST` и цель `start`.
 - **Docker-образ**: `Dockerfile` (этап deps → этап runtime на `python:3.13-slim`) +
@@ -97,9 +100,12 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   только строки. Session-scoped async-фикстура с pytest-asyncio даёт ScopeMismatch —
   `schema` сделана синхронной обёрткой над `asyncio.run`.
 - Браузерные проверки — `tests/test_browser_*.py`, маркер `browser` (Playwright + Chromium,
-  только Chromium). Без extra `e2e` и скачанного браузера они **пропускаются**, поэтому
-  `mise run check` не требует браузера; в CI их по-настоящему гоняет отдельная джоба `browser`.
-  Поставить браузер: `mise run e2e-setup`; прогнать только их: `mise run e2e`.
+  только Chromium). Это отдельная фаза `mise run check`: `mise run test` даёт HTTP-тесты
+  (`pytest -m "not browser"`), `mise run e2e` — браузерные (`pytest -m browser`); два прогона
+  pytest не делят один event loop. Без extra `e2e` и скачанного браузера фаза Playwright
+  **пропускается**, поэтому `mise run check` работает и без браузера. В CI Chromium ставит
+  джоба `checks`, и там `mise run check` гоняет браузерные проверки в этом же прогоне
+  (отдельной браузерной джобы больше нет). Поставить браузер локально: `mise run e2e-setup`.
 - Браузерный сервер поднят **в этом же процессе** pytest (uvicorn `Server` в фоновой нити
   поверх того же `app`) — иначе `frozen_now` и тестовая база до запросов браузера не дойдут.
   Фикстуру `browser` не делать session-scoped: синхронный Playwright держит свой event loop
@@ -132,9 +138,10 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
 ```bash
 mise run dev            # сервер с автоперезагрузкой, http://127.0.0.1:8000
 mise run watch          # перезапускать проверки при правке app/ и tests/
-mise run check          # линтер + тесты + миграции (то же, что хук и CI)
+mise run check          # линтер + HTTP-тесты + Playwright + миграции (то же, что хук и CI)
 mise run format         # ruff format + ruff check --fix
-mise run e2e-setup      # extra e2e + Chromium: нужен только для браузерных проверок
+mise run test           # только HTTP-тесты (pytest -m "not browser")
+mise run e2e-setup      # extra e2e + Chromium: без них фаза Playwright в check пропускается
 mise run e2e            # только браузерные проверки (без браузера пропустятся)
 mise run docker-build   # собрать Docker-образ приложения (нужен Docker)
 mise run docker-up      # приложение + PostgreSQL из docker-compose.yml: http://127.0.0.1:1212
