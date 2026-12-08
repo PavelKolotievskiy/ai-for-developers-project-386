@@ -98,9 +98,10 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   «GitHub Actions is not permitted to create or approve pull requests». Настройка не читается и не
   меняется через API — её включает человек в Dashboard. После неё достаточно перезапуска
   `gh workflow run release-please.yml --ref main`: PR берётся из уже готовой ветки.
-- Релизный PR не получает проверок CI: GitHub не запускает workflows на событиях от
-  `GITHUB_TOKEN`. main без branch protection, merge это не блокирует; в PR только версия,
-  `CHANGELOG.md` и manifest.
+- Проверки на релизном PR не нужны и не блокируют merge: GitHub не запускает workflows на
+  событиях от `GITHUB_TOKEN`, а прогоны `CI`, которые всё же появляются на `pull_request` от
+  `github-actions[bot]`, висят в `action_required` (ждут ручного одобрения в Actions). В PR только
+  версия, `CHANGELOG.md` и manifest, а код main уже прошёл `ci.yml`; main без branch protection.
 - Мерж релизного PR в main **не деплоит Render** — Render не подписан на события репозитория
   (см. «Деплой на Render»).
 
