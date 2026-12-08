@@ -260,3 +260,15 @@ async def test_healthcheck(client: httpx.AsyncClient) -> None:
     assert response.status_code == 200
     # Версия в ответе — та же, что у пакета: tests/test_version.py следит за этим.
     assert response.json() == {"status": "ok", "version": app.__version__}
+
+
+async def test_footer_shows_the_service_version(client: httpx.AsyncClient) -> None:
+    """Подвал страницы показывает **Версию сервиса** (GLOSSARY.md) — ту же, что /healthz."""
+    home = await client.get("/")
+    book = await client.get("/book")
+
+    assert home.status_code == 200
+    assert book.status_code == 200
+    # Сравнение с `app.__version__`, а не с hardcoded числом: релизный PR поднимает версию.
+    assert f"Версия {app.__version__}" in home.text
+    assert f"Версия {app.__version__}" in book.text

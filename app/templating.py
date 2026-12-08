@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
+from . import __version__
 from .config import get_settings
 from .paths import TEMPLATES_DIR
 from .time_utils import iso_utc, to_local, weekday_name
@@ -52,6 +53,8 @@ def url(name: str, **parts: Any) -> str:
 
 templates.env.globals["url"] = url
 templates.env.globals["static_url"] = lambda path: f"/static/{path}"
+# Версия для подвала всех страниц: та же `app.__version__`, что отвечает /healthz.
+templates.env.globals["app_version"] = __version__
 
 
 def _local(value):
