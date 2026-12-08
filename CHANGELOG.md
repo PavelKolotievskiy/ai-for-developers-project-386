@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/compare/v0.1.1...v0.2.0) (2026-12-08)
+
+
+### Features
+
+* выводить версию сервиса в подвале страниц ([4a09c15](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/commit/4a09c156e7498c176483c5ff21375d3e64a75bc6)), closes [#29](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/issues/29)
+
+
+### Documentation
+
+* README отвечает, где живут записи и что теряет запасной SQLite ([d80ed33](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/commit/d80ed33b2f613091afafd29c0cbbdee4480ceb11)), closes [#22](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/issues/22)
+
 ## [0.1.1](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/compare/v0.1.0...v0.1.1) (2026-12-08)
 
 
