@@ -297,6 +297,10 @@ mise run test
 Релизный PR мержит человек — workflow создаёт PR, но не решает, что выпускать. Мерж в main не
 деплоит Render: Render не подписан на события репозитория (см. «Деплой на Render»).
 
+Однократная настройка: в Settings → Actions → General → «Workflow permissions» должна стоять
+галка **Allow GitHub Actions to create and approve pull requests** (в личном аккаунте она
+выключена по умолчанию, и release-please падает на создании PR).
+
 Версия пакета лежит в `pyproject.toml`, версия запущенного сервиса — в `app/__init__.py`
 (строка с аннотацией `x-release-please-version`): релизный PR поднимает обе сразу
 (`extra-files` в `release-please-config.json`), `.release-please-manifest.json` хранит версию для

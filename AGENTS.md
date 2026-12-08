@@ -91,6 +91,13 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   `pyproject.toml`, `app/__init__.py` (`extra-files`), `CHANGELOG.md` и сам manifest.
   `bootstrap-sha` в конфиге = коммит, с которого release-please ведёт историю: всё до него
   вышло как 0.1.0 без тегов, поэтому старые `feat:`/`fix:` в `CHANGELOG.md` не попадают.
+- **Настройка репозитория, без которой workflow падает**: Settings → Actions → General →
+  «Workflow permissions» → **Allow GitHub Actions to create and approve pull requests**. В личном
+  аккаунте она выключена по умолчанию; release-please тогда доходит до ветки
+  `release-please--branches--main` (коммит с версией и `CHANGELOG.md` уже создан) и падает на
+  «GitHub Actions is not permitted to create or approve pull requests». Настройка не читается и не
+  меняется через API — её включает человек в Dashboard. После неё достаточно перезапуска
+  `gh workflow run release-please.yml --ref main`: PR берётся из уже готовой ветки.
 - Релизный PR не получает проверок CI: GitHub не запускает workflows на событиях от
   `GITHUB_TOKEN`. main без branch protection, merge это не блокирует; в PR только версия,
   `CHANGELOG.md` и manifest.
