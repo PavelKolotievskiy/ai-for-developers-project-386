@@ -77,6 +77,25 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   Чтобы push перевыкатывал сервис, человек подключает репозиторий к Render
   (Render GitHub App / Enable auto-sync в Dashboard).
 
+## Релизы (release-please)
+
+- `.github/workflows/release-please.yml` на каждый push в main (и по `workflow_dispatch`)
+  запускает `googleapis/release-please-action@v4`: по conventional-коммитам он решает, какой
+  выпуск (`feat` → minor, `fix` → patch, `!` или `BREAKING CHANGE` → major), и открывает либо
+  обновляет один релизный PR «chore(main): release 0.1.1» с лейблом `autorelease: pending`.
+  Типы `chore:`/`docs:`/`test:`/`ci:` релиза не требуют — релизный PR от них не появляется.
+- Релизный PR мержит человек. Следующий push в main (это сам merge-commit) — релиз: тег `v0.1.1`
+  и GitHub Release. Сам workflow PR только создаёт.
+- Настройки — `release-please-config.json` (`release-type: python`) и
+  `.release-please-manifest.json` (текущая версия `0.1.0`). `bootstrap-sha` в конфиге = коммит,
+  с которого release-please ведёт историю: всё до него вышло как 0.1.0 без тегов, поэтому старые
+  `feat:`/`fix:` в `CHANGELOG.md` не попадают.
+- Релизный PR не получает проверок CI: GitHub не запускает workflows на событиях от
+  `GITHUB_TOKEN`. main без branch protection, merge это не блокирует; в PR только версия,
+  `CHANGELOG.md` и manifest.
+- Мерж релизного PR в main **не деплоит Render** — Render не подписан на события репозитория
+  (см. «Деплой на Render»).
+
 ## mise: что можно забыть на Windows
 
 - В `mise.toml` каждая задача — **одна строка** (можно через `&&`): mise 2026.12 на Windows

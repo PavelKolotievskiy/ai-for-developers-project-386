@@ -281,6 +281,25 @@ mise run test
 | `OWNER_USERNAME` | пусто | логин Владельца; вместе с `OWNER_PASSWORD` включает раздел Владельца |
 | `OWNER_PASSWORD` | пусто | пароль Владельца; без него раздела Владельца нет |
 
+## Релизы
+
+Релизный цикл ведёт release-please (`.github/workflows/release-please.yml`): на каждый push в
+`main` он читает conventional-коммиты и, если накопились невыпущенные изменения, открывает или
+обновляет один релизный PR — «chore(main): release 0.1.1» с лейблом `autorelease: pending`.
+Тип коммита решает версию: `feat` → minor, `fix` → patch, `!` или `BREAKING CHANGE` → major;
+`chore:`/`docs:`/`test:`/`ci:` релиза не требуют.
+
+```bash
+# release-please собрал релизный PR → посмотреть diff и мержить его в main.
+# Push после мержа: release-please ставит тег v0.1.1 и создаёт GitHub Release.
+```
+
+Релизный PR мержит человек — workflow создаёт PR, но не решает, что выпускать. Мерж в main не
+деплоит Render: Render не подписан на события репозитория (см. «Деплой на Render»).
+
+Текущая версия лежит в `pyproject.toml`; `.release-please-manifest.json` хранит её для
+release-please, а `CHANGELOG.md` он ведёт сам.
+
 ## Структура
 
 ```text
@@ -310,7 +329,10 @@ alembic/versions/      # миграции
 tests/                 # тесты логики, сервиса и сквозной сценарий
 mise.toml              # версия Python, .venv и задачи проекта
 hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
-.github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета
+.github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета,
+                       # release-please.yml — релизный PR на изменения в main
+release-please-config.json    # настройки release-please (release-type: python)
+.release-please-manifest.json # версия, которую release-please считает уже выпущенной
 Makefile               # те же команды без mise
 Dockerfile             # Docker-образ приложения: этап deps + этап runtime (python:3.13-slim)
 docker-entrypoint.sh   # entrypoint образа: alembic upgrade head, потом uvicorn
