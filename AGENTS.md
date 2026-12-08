@@ -87,9 +87,10 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
 - Релизный PR мержит человек. Следующий push в main (это сам merge-commit) — релиз: тег `v0.1.1`
   и GitHub Release. Сам workflow PR только создаёт.
 - Настройки — `release-please-config.json` (`release-type: python`) и
-  `.release-please-manifest.json` (текущая версия `0.1.0`). `bootstrap-sha` в конфиге = коммит,
-  с которого release-please ведёт историю: всё до него вышло как 0.1.0 без тегов, поэтому старые
-  `feat:`/`fix:` в `CHANGELOG.md` не попадают.
+  `.release-please-manifest.json` (текущая версия `0.1.0`). В diff релизного PR попадают
+  `pyproject.toml`, `app/__init__.py` (`extra-files`), `CHANGELOG.md` и сам manifest.
+  `bootstrap-sha` в конфиге = коммит, с которого release-please ведёт историю: всё до него
+  вышло как 0.1.0 без тегов, поэтому старые `feat:`/`fix:` в `CHANGELOG.md` не попадают.
 - Релизный PR не получает проверок CI: GitHub не запускает workflows на событиях от
   `GITHUB_TOKEN`. main без branch protection, merge это не блокирует; в PR только версия,
   `CHANGELOG.md` и manifest.
@@ -144,6 +145,12 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   и на PostgreSQL, и на SQLite (тесты).
 - Ruff игнорирует `RUF001/RUF002/RUF003` специально: комментарии и строки на русском,
   тире «–». `B008` — идиома FastAPI `Depends()` в дефолтах. Не «чинить» эти игноры.
+- Версия приложения живёт в **двух** местах: `pyproject.toml` (версия пакета) и
+  `app/__init__.py` (`__version__`, строка с `# x-release-please-version`). Прочитать версию из
+  `pyproject.toml` в рантайме нельзя: Docker-образ ставит только зависимости и запускает код из
+  `/app` по `PYTHONPATH`, метаданных установленного пакета в контейнере нет. Релизный PR
+  поднимает обе строки (`extra-files` в `release-please-config.json`), а
+  `tests/test_version.py` не даёт им разъезжаться.
 - Сообщения коммитов — **Conventional Commits** с русским текстом: `feat:`, `fix:`
   (можно со скопом: `fix(ci):`), `chore:`, `docs:`, `test:` — как в истории репозитория.
 - **Коммит ссылается на тикет**: каждый коммит указывает номер GitHub-issues —

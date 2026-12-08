@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from . import __version__
 from .config import get_settings
 from .db import create_engine, get_session
 from .models import Base
@@ -38,7 +39,7 @@ app = FastAPI(
     title="Календарь звонков",
     description="Сервис бронирования встреч: владелец публикует доступное время, "
     "гость выбирает свободный слот и записывается на звонок.",
-    version="0.1.0",
+    version=__version__,
     lifespan=lifespan,
 )
 
@@ -51,4 +52,5 @@ app.include_router(owner_router)
 @app.get("/healthz", tags=["service"])
 async def healthz(session: AsyncSession = Depends(get_session)) -> dict[str, str]:
     await session.execute(text("SELECT 1"))
-    return {"status": "ok"}
+    # Версия в ответе: по ней видно, какой релиз отвечает на запрос (на Render или в контейнере).
+    return {"status": "ok", "version": __version__}

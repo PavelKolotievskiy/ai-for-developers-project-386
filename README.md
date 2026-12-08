@@ -253,7 +253,7 @@ mise run test
 | Раздел Владельца: правка формата | `GET /owner/formats/{slug}`, `POST /owner/formats/{slug}` (HTTP Basic) |
 | Раздел Владельца: снять формат с продажи и вернуть его | `POST /owner/formats/{slug}/sale` (HTTP Basic) |
 | Раздел Владельца: предстоящие звонки | `GET /owner/bookings` (HTTP Basic) |
-| Проверка живости | `GET /healthz` |
+| Проверка живости | `GET /healthz` (статус и версия сервиса) |
 
 Пути `/owner*` отдают 404, когда пара Владельца в окружении не задана, и 401 с подсказкой
 `WWW-Authenticate`, когда учётные данные не подошли. Сессий, cookies и ролей нет.
@@ -297,8 +297,12 @@ mise run test
 Релизный PR мержит человек — workflow создаёт PR, но не решает, что выпускать. Мерж в main не
 деплоит Render: Render не подписан на события репозитория (см. «Деплой на Render»).
 
-Текущая версия лежит в `pyproject.toml`; `.release-please-manifest.json` хранит её для
-release-please, а `CHANGELOG.md` он ведёт сам.
+Версия пакета лежит в `pyproject.toml`, версия запущенного сервиса — в `app/__init__.py`
+(строка с аннотацией `x-release-please-version`): релизный PR поднимает обе сразу
+(`extra-files` в `release-please-config.json`), `.release-please-manifest.json` хранит версию для
+release-please, а `CHANGELOG.md` он ведёт сам. `tests/test_version.py` не даёт `pyproject.toml` и
+`app/__init__.py` разъезжаться, а `/healthz` показывает версию сервиса — по ней видно, какой
+релиз отвечает на запрос.
 
 ## Структура
 

@@ -5,6 +5,12 @@
   "include-component-in-tag": false,
   "changelog-path": "CHANGELOG.md",
   "bootstrap-sha": "90a58dd6e480c3f27348f45da018174742d70688",
+  "extra-files": [
+    {
+      "type": "generic",
+      "path": "app/__init__.py"
+    }
+  ],
   "packages": {
     ".": {}
   }

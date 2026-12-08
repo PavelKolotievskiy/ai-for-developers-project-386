@@ -9,6 +9,8 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
+import app
+
 SLOT_LINK_RE = re.compile(r'href="(/book/confirm\?[^"]+)"')
 
 
@@ -256,4 +258,5 @@ async def test_healthcheck(client: httpx.AsyncClient) -> None:
     response = await client.get("/healthz")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    # Версия в ответе — та же, что у пакета: tests/test_version.py следит за этим.
+    assert response.json() == {"status": "ok", "version": app.__version__}
